@@ -60,11 +60,10 @@ git clone https://github.com/happy-pii314/IMusic.git
 ## 📸 Screenshots
 
 
-
-```
+
 img1.png
 img2.png
-```
+
 
 ---
 
