@@ -46,7 +46,7 @@ IMusic
 1. Clone this repository
 
 ```
-git clone https://github.com/yourusername/IMusic.git
+git clone https://github.com/happy-pii314/IMusic.git
 ```
 
 2. Open the project in **Android Studio**
@@ -59,11 +59,11 @@ git clone https://github.com/yourusername/IMusic.git
 
 ## 📸 Screenshots
 
-(Add your app screenshots here)
+
 
 ```
-![Song List](img1.png)
-![Music Player](img2.png)
+img1.png
+img2.png
 ```
 
 ---
