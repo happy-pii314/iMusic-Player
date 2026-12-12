@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.constraintlayout)
     implementation(libs.play.services.ads)
     implementation(libs.lifecycle.process)
+    implementation(libs.media)
 
     // Firebase
     implementation(platform(libs.firebase.bom))

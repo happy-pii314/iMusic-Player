@@ -7,17 +7,26 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.IBinder;
+import android.support.v4.media.MediaMetadataCompat;
+import android.support.v4.media.session.MediaSessionCompat;
+import android.support.v4.media.session.PlaybackStateCompat;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
 import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.activity.PlaySong;
+import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.model.Song;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -35,6 +44,7 @@ public class MusicService extends Service {
     public static final String ACTION_PLAY_PAUSE = "com.zorvexa.imusic.ACTION_PLAY_PAUSE";
     public static final String ACTION_NEXT = "com.zorvexa.imusic.ACTION_NEXT";
     public static final String ACTION_STOP = "com.zorvexa.imusic.ACTION_STOP";
+    public static final String ACTION_TOGGLE_FAVORITE = "com.zorvexa.imusic.ACTION_TOGGLE_FAVORITE";
 
     public static final String CHANNEL_ID = "music";
     public static final int NOTIFICATION_ID = 1;
@@ -72,6 +82,11 @@ public class MusicService extends Service {
     boolean isShuffle = false;
     boolean isRepeat = false;
 
+    private MediaSessionCompat mediaSession;
+    private String currentTitle = "iMusic";
+    private String currentArtist = "Unknown Artist";
+    private Bitmap currentAlbumArt = null;
+
     private final LocalBinder binder = new LocalBinder();
 
     public class LocalBinder extends Binder {
@@ -85,6 +100,61 @@ public class MusicService extends Service {
         super.onCreate();
         instance = this;
         createNotificationChannel();
+        initMediaSession();
+    }
+
+    private void initMediaSession() {
+        mediaSession = new MediaSessionCompat(this, "iMusicMediaSession");
+
+        Intent contentIntent = new Intent(this, PlaySong.class);
+        contentIntent.putExtra("from_notification", true);
+        contentIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        mediaSession.setSessionActivity(PendingIntent.getActivity(this, 0, contentIntent, pendingFlags));
+
+        mediaSession.setCallback(new MediaSessionCompat.Callback() {
+            @Override
+            public void onPlay() {
+                resumeSong();
+            }
+
+            @Override
+            public void onPause() {
+                pauseSong();
+            }
+
+            @Override
+            public void onSkipToNext() {
+                nextSong();
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                prevSong();
+            }
+
+            @Override
+            public void onStop() {
+                pauseSong();
+            }
+
+            @Override
+            public void onSeekTo(long pos) {
+                seekTo((int) pos);
+            }
+
+            @Override
+            public void onCustomAction(String action, Bundle extras) {
+                if (ACTION_TOGGLE_FAVORITE.equals(action)) {
+                    toggleCurrentFavorite();
+                }
+            }
+        });
+
+        mediaSession.setActive(true);
     }
 
     @Override
@@ -104,6 +174,9 @@ public class MusicService extends Service {
                 return START_STICKY;
             } else if (ACTION_NEXT.equals(action)) {
                 nextSong();
+                return START_STICKY;
+            } else if (ACTION_TOGGLE_FAVORITE.equals(action)) {
+                toggleCurrentFavorite();
                 return START_STICKY;
             } else if (ACTION_STOP.equals(action)) {
                 if (!isPlaying()) {
@@ -184,6 +257,8 @@ public class MusicService extends Service {
 
         mediaPlayer.start();
 
+        extractAndSetMetadata();
+        updateMediaSessionPlaybackState();
         notifySongChanged();
         notifyStateChanged();
         updateNotification();
@@ -220,6 +295,7 @@ public class MusicService extends Service {
             e.printStackTrace();
         }
 
+        updateMediaSessionPlaybackState();
         notifyStateChanged();
         updateNotification();
     }
@@ -234,6 +310,7 @@ public class MusicService extends Service {
             e.printStackTrace();
         }
 
+        updateMediaSessionPlaybackState();
         notifyStateChanged();
         updateNotification();
     }
@@ -282,6 +359,7 @@ public class MusicService extends Service {
     public void seekTo(int progress) {
         if (mediaPlayer != null) {
             mediaPlayer.seekTo(progress);
+            updateMediaSessionPlaybackState();
         }
     }
 
@@ -421,6 +499,122 @@ public class MusicService extends Service {
         }
     }
 
+    private void extractAndSetMetadata() {
+        String fallbackTitle = getSongName();
+        int dotIndex = fallbackTitle.lastIndexOf('.');
+        if (dotIndex > 0) {
+            fallbackTitle = fallbackTitle.substring(0, dotIndex);
+        }
+        String title = fallbackTitle;
+        String artist = getFolderName();
+        Bitmap albumArt = null;
+        long duration = getDuration();
+
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            if (externalUri != null) {
+                retriever.setDataSource(this, externalUri);
+            } else {
+                String path = getCurrentSongPath();
+                if (path != null) {
+                    retriever.setDataSource(path);
+                }
+            }
+
+            String metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+            if (metaTitle != null && !metaTitle.trim().isEmpty()) {
+                title = metaTitle.trim();
+            }
+
+            String metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+            if (metaArtist != null && !metaArtist.trim().isEmpty()) {
+                artist = metaArtist.trim();
+            }
+
+            byte[] artBytes = retriever.getEmbeddedPicture();
+            if (artBytes != null && artBytes.length > 0) {
+                albumArt = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {}
+        }
+
+        if (albumArt == null) {
+            albumArt = BitmapFactory.decodeResource(getResources(), R.drawable.music_icon);
+        }
+
+        currentTitle = title;
+        currentArtist = artist;
+        currentAlbumArt = albumArt;
+
+        if (mediaSession != null) {
+            MediaMetadataCompat.Builder metaBuilder = new MediaMetadataCompat.Builder()
+                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+                    .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, getFolderName())
+                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration > 0 ? duration : 0L);
+
+            if (currentAlbumArt != null) {
+                metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentAlbumArt);
+                metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, currentAlbumArt);
+            }
+
+            mediaSession.setMetadata(metaBuilder.build());
+        }
+    }
+
+    private void updateMediaSessionPlaybackState() {
+        if (mediaSession == null) return;
+
+        boolean playing = isPlaying();
+        int state = playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
+        long pos = getCurrentPosition();
+        float speed = playing ? 1.0f : 0.0f;
+
+        long actions = PlaybackStateCompat.ACTION_PLAY
+                | PlaybackStateCompat.ACTION_PAUSE
+                | PlaybackStateCompat.ACTION_PLAY_PAUSE
+                | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                | PlaybackStateCompat.ACTION_SEEK_TO
+                | PlaybackStateCompat.ACTION_STOP;
+
+        PlaybackStateCompat.Builder stateBuilder = new PlaybackStateCompat.Builder()
+                .setActions(actions)
+                .setState(state, pos, speed);
+
+        String path = getCurrentSongPath();
+        boolean isFav = path != null && FavoritesManager.getInstance(this).isFavorite(path);
+        int favIcon = isFav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline;
+        String favLabel = isFav ? "Remove Favorite" : "Add Favorite";
+        stateBuilder.addCustomAction(new PlaybackStateCompat.CustomAction.Builder(
+                ACTION_TOGGLE_FAVORITE, favLabel, favIcon).build());
+
+        mediaSession.setPlaybackState(stateBuilder.build());
+    }
+
+    private void toggleCurrentFavorite() {
+        String path = getCurrentSongPath();
+        if (path == null) return;
+
+        File file = new File(path);
+        String folderPath = file.getParent() != null ? file.getParent() : "";
+        Song song = new Song(
+                currentTitle != null ? currentTitle : getSongName(),
+                path,
+                getFolderName(),
+                folderPath,
+                currentArtist != null ? currentArtist : "Unknown Artist",
+                getDuration()
+        );
+        FavoritesManager.getInstance(this).toggleFavorite(song);
+        updateMediaSessionPlaybackState();
+        updateNotification();
+    }
+
     public Notification buildNotification() {
         // PendingIntent to launch PlaySong when notification body is clicked
         Intent contentIntent = new Intent(this, PlaySong.class);
@@ -449,26 +643,42 @@ public class MusicService extends Service {
         nextIntent.setAction(ACTION_NEXT);
         PendingIntent nextPendingIntent = PendingIntent.getService(this, 3, nextIntent, pendingFlags);
 
+        // Favorite action intent (for pre-Android 13 / expanded notification)
+        Intent favIntent = new Intent(this, MusicService.class);
+        favIntent.setAction(ACTION_TOGGLE_FAVORITE);
+        PendingIntent favPendingIntent = PendingIntent.getService(this, 5, favIntent, pendingFlags);
+
         // Stop intent when notification is dismissed while paused
         Intent stopIntent = new Intent(this, MusicService.class);
         stopIntent.setAction(ACTION_STOP);
         PendingIntent stopPendingIntent = PendingIntent.getService(this, 4, stopIntent, pendingFlags);
 
         boolean playing = isPlaying();
+        String path = getCurrentSongPath();
+        boolean isFav = path != null && FavoritesManager.getInstance(this).isFavorite(path);
+
+        androidx.media.app.NotificationCompat.MediaStyle mediaStyle =
+                new androidx.media.app.NotificationCompat.MediaStyle()
+                        .setShowActionsInCompactView(0, 1, 2);
+        if (mediaSession != null) {
+            mediaStyle.setMediaSession(mediaSession.getSessionToken());
+        }
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle(getSongName())
-                .setContentText("📁 " + getFolderName())
-                .setSubText("iMusic")
+                .setSmallIcon(R.drawable.ic_music_note)
+                .setLargeIcon(currentAlbumArt)
+                .setContentTitle(currentTitle != null ? currentTitle : getSongName())
+                .setContentText(currentArtist != null ? currentArtist : getFolderName())
                 .setContentIntent(pendingContentIntent)
                 .setDeleteIntent(stopPendingIntent)
                 .setOngoing(playing)
                 .setOnlyAlertOnce(true)
+                .setShowWhen(false)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setPriority(NotificationCompat.PRIORITY_LOW);
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setStyle(mediaStyle);
 
-        // Notification media action buttons
+        // Notification media action buttons: Prev, Play/Pause, Next, Favorite
         builder.addAction(android.R.drawable.ic_media_previous, "Previous", prevPendingIntent);
         if (playing) {
             builder.addAction(android.R.drawable.ic_media_pause, "Pause", playPausePendingIntent);
@@ -476,6 +686,8 @@ public class MusicService extends Service {
             builder.addAction(android.R.drawable.ic_media_play, "Play", playPausePendingIntent);
         }
         builder.addAction(android.R.drawable.ic_media_next, "Next", nextPendingIntent);
+        builder.addAction(isFav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline,
+                isFav ? "Remove Favorite" : "Add Favorite", favPendingIntent);
 
         return builder.build();
     }
@@ -506,6 +718,14 @@ public class MusicService extends Service {
                 mediaPlayer.release();
             } catch (Exception ignored) {}
             mediaPlayer = null;
+        }
+
+        if (mediaSession != null) {
+            try {
+                mediaSession.setActive(false);
+                mediaSession.release();
+            } catch (Exception ignored) {}
+            mediaSession = null;
         }
 
         stopForeground(true);
