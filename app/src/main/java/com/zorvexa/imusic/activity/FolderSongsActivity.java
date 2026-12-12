@@ -118,28 +118,31 @@ public class FolderSongsActivity extends AppCompatActivity {
     /**
      * Opens PlaySong screen immediately and plays the selected song from this folder.
      */
-    private void playSongAtPosition(int position) {
+    private void playSongAtPosition(final int position) {
         if (position < 0 || position >= folderSongs.size()) {
             return;
         }
 
-        ArrayList<String> paths = new ArrayList<>();
+        final ArrayList<String> paths = new ArrayList<>();
         for (Song s : folderSongs) {
             paths.add(s.getPath());
         }
 
-        Intent playerIntent = new Intent(FolderSongsActivity.this, PlaySong.class);
-        playerIntent.putStringArrayListExtra("songs", paths);
-        playerIntent.putExtra("position", position);
-        startActivity(playerIntent);
-
-        // Show Interstitial Ad according to interval settings
-        AdManager.getInstance().showInterstitialAd(FolderSongsActivity.this, null);
+        AdManager.getInstance().showRewardedAd(FolderSongsActivity.this, new Runnable() {
+            @Override
+            public void run() {
+                Intent playerIntent = new Intent(FolderSongsActivity.this, PlaySong.class);
+                playerIntent.putStringArrayListExtra("songs", paths);
+                playerIntent.putExtra("position", position);
+                startActivity(playerIntent);
+            }
+        });
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        AdManager.getInstance().loadRewardedAd(this);
         if (songAdapter != null) {
             songAdapter.notifyDataSetChanged();
         }

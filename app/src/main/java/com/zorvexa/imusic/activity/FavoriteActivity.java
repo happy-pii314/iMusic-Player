@@ -78,8 +78,9 @@ public class FavoriteActivity extends AppCompatActivity {
         super.onResume();
         loadFavorites();
 
-        // Ensure interstitial ad is preloaded
+        // Ensure interstitial & rewarded ads are preloaded
         AdManager.getInstance().loadInterstitialAd(this);
+        AdManager.getInstance().loadRewardedAd(this);
 
         // Ensure small native ad is loaded if container is empty
         if (nativeAdContainerFavorites != null && nativeAdContainerFavorites.getChildCount() == 0) {
@@ -133,22 +134,25 @@ public class FavoriteActivity extends AppCompatActivity {
         }
     }
 
-    private void playFavoriteAtPosition(int position) {
+    private void playFavoriteAtPosition(final int position) {
         if (position < 0 || position >= favoriteSongs.size()) {
             return;
         }
 
-        ArrayList<String> paths = new ArrayList<>();
+        final ArrayList<String> paths = new ArrayList<>();
         for (Song s : favoriteSongs) {
             paths.add(s.getPath());
         }
 
-        Intent intent = new Intent(FavoriteActivity.this, PlaySong.class);
-        intent.putStringArrayListExtra("songs", paths);
-        intent.putExtra("position", position);
-        startActivity(intent);
-
-        AdManager.getInstance().showInterstitialAd(FavoriteActivity.this, null);
+        AdManager.getInstance().showRewardedAd(FavoriteActivity.this, new Runnable() {
+            @Override
+            public void run() {
+                Intent intent = new Intent(FavoriteActivity.this, PlaySong.class);
+                intent.putStringArrayListExtra("songs", paths);
+                intent.putExtra("position", position);
+                startActivity(intent);
+            }
+        });
     }
 
     @Override

@@ -54,6 +54,9 @@ public class SplashActivity extends AppCompatActivity {
         if (RemoteConfigManager.getInstance().isInterstitialAdEnabled()) {
             AdManager.getInstance().loadInterstitialAd(this);
         }
+        if (RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
+            AdManager.getInstance().loadRewardedAd(this);
+        }
 
         // Wait for splash duration before showing App Open Ad and navigating
         handler.postDelayed(new Runnable() {

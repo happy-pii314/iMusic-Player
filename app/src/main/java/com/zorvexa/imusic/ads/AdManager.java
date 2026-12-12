@@ -9,22 +9,28 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 
 import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.manager.RemoteConfigManager;
+import com.zorvexa.imusic.service.MusicService;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdLoader;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.OnUserEarnedRewardListener;
 import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.nativead.NativeAd;
 import com.google.android.gms.ads.nativead.NativeAdOptions;
 import com.google.android.gms.ads.nativead.NativeAdView;
+import com.google.android.gms.ads.rewarded.RewardItem;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 /**
  * Singleton helper to manage Google AdMob Interstitial Ads and Small Native Ads,
@@ -38,6 +44,9 @@ public class AdManager {
     private InterstitialAd interstitialAd;
     private boolean isInterstitialLoading = false;
     private int songClickCount = 0;
+
+    private RewardedAd rewardedAd;
+    private boolean isRewardedLoading = false;
 
     private AdManager() {}
 
@@ -315,5 +324,132 @@ public class AdManager {
 
     public void destroyNativeAd() {
         // Compatibility no-op
+    }
+
+    // ==========================================
+    // REWARDED ADS
+    // ==========================================
+
+    /**
+     * Preloads a Rewarded Ad in background if enabled by Remote Config.
+     */
+    public void loadRewardedAd(Context context) {
+        if (context == null) {
+            return;
+        }
+        if (!RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
+            Log.d(TAG, "Rewarded Ad disabled by Remote Config.");
+            return;
+        }
+
+        if (rewardedAd != null || isRewardedLoading) {
+            return;
+        }
+
+        isRewardedLoading = true;
+        AdRequest adRequest = new AdRequest.Builder().build();
+        String adUnitId = RemoteConfigManager.getInstance().getRewardedAdUnitId(context);
+
+        RewardedAd.load(
+                context.getApplicationContext(),
+                adUnitId,
+                adRequest,
+                new RewardedAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(@NonNull RewardedAd ad) {
+                        Log.d(TAG, "Rewarded Ad loaded successfully.");
+                        rewardedAd = ad;
+                        isRewardedLoading = false;
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                        Log.e(TAG, "Failed to load Rewarded Ad: " + loadAdError.getMessage());
+                        rewardedAd = null;
+                        isRewardedLoading = false;
+                    }
+                }
+        );
+    }
+
+    /**
+     * Shows the preloaded Rewarded Ad if available and enabled.
+     * Grants the reward action when the user completes watching the ad,
+     * or proceeds immediately if Rewarded Ads are disabled or not yet loaded (offline fallback).
+     */
+    public void showRewardedAd(final Activity activity, final Runnable onRewardGranted) {
+        if (!RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
+            Log.d(TAG, "Rewarded Ad is disabled by Remote Config.");
+            if (onRewardGranted != null) {
+                onRewardGranted.run();
+            }
+            return;
+        }
+
+        if (rewardedAd != null && activity != null && !activity.isFinishing()) {
+            final boolean[] rewardEarned = {false};
+            final MusicService musicService = MusicService.getInstance();
+            final boolean wasPlaying = musicService != null && musicService.isPlaying();
+            if (wasPlaying) {
+                musicService.pauseSong();
+            }
+
+            rewardedAd.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    Log.d(TAG, "Rewarded Ad dismissed. rewardEarned=" + rewardEarned[0]);
+                    rewardedAd = null;
+                    loadRewardedAd(activity);
+
+                    if (wasPlaying && musicService != null && !musicService.isPlaying()) {
+                        musicService.resumeSong();
+                    }
+
+                    if (rewardEarned[0]) {
+                        if (onRewardGranted != null) {
+                            onRewardGranted.run();
+                        }
+                    } else {
+                        Toast.makeText(activity, "Watch the full ad to unlock this feature", Toast.LENGTH_SHORT).show();
+                    }
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                    Log.e(TAG, "Failed to show Rewarded Ad: " + adError.getMessage());
+                    rewardedAd = null;
+                    loadRewardedAd(activity);
+
+                    if (wasPlaying && musicService != null && !musicService.isPlaying()) {
+                        musicService.resumeSong();
+                    }
+                    if (onRewardGranted != null) {
+                        onRewardGranted.run();
+                    }
+                }
+
+                @Override
+                public void onAdShowedFullScreenContent() {
+                    Log.d(TAG, "Rewarded Ad displayed.");
+                    rewardedAd = null;
+                }
+            });
+
+            rewardedAd.show(activity, new OnUserEarnedRewardListener() {
+                @Override
+                public void onUserEarnedReward(@NonNull RewardItem rewardItem) {
+                    Log.d(TAG, "User earned reward: " + rewardItem.getAmount() + " " + rewardItem.getType());
+                    rewardEarned[0] = true;
+                }
+            });
+        } else {
+            Log.d(TAG, "Rewarded Ad not ready, proceeding immediately.");
+            if (activity != null) {
+                loadRewardedAd(activity);
+            }
+            if (onRewardGranted != null) {
+                onRewardGranted.run();
+            }
+        }
     }
 }

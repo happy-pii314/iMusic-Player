@@ -22,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.zorvexa.imusic.R;
+import com.zorvexa.imusic.ads.AdManager;
 import com.zorvexa.imusic.manager.FavoritesManager;
 import com.zorvexa.imusic.model.Song;
 import com.zorvexa.imusic.service.MusicService;
@@ -199,18 +200,26 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         btnShuffle.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                isShuffle = !isShuffle;
-
-                if (serviceBound && musicService != null) {
-                    musicService.setShuffle(isShuffle);
+                if (!isShuffle) {
+                    AdManager.getInstance().showRewardedAd(PlaySong.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            isShuffle = true;
+                            if (serviceBound && musicService != null) {
+                                musicService.setShuffle(true);
+                            }
+                            updateShuffleButton();
+                            Toast.makeText(PlaySong.this, "Shuffle ON", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } else {
+                    isShuffle = false;
+                    if (serviceBound && musicService != null) {
+                        musicService.setShuffle(false);
+                    }
+                    updateShuffleButton();
+                    Toast.makeText(PlaySong.this, "Shuffle OFF", Toast.LENGTH_SHORT).show();
                 }
-                updateShuffleButton();
-
-                Toast.makeText(
-                        PlaySong.this,
-                        isShuffle ? "Shuffle ON" : "Shuffle OFF",
-                        Toast.LENGTH_SHORT
-                ).show();
             }
         });
 
@@ -218,18 +227,26 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         btnRepeat.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                isRepeat = !isRepeat;
-
-                if (serviceBound && musicService != null) {
-                    musicService.setRepeat(isRepeat);
+                if (!isRepeat) {
+                    AdManager.getInstance().showRewardedAd(PlaySong.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            isRepeat = true;
+                            if (serviceBound && musicService != null) {
+                                musicService.setRepeat(true);
+                            }
+                            updateRepeatButton();
+                            Toast.makeText(PlaySong.this, "Repeat ON", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } else {
+                    isRepeat = false;
+                    if (serviceBound && musicService != null) {
+                        musicService.setRepeat(false);
+                    }
+                    updateRepeatButton();
+                    Toast.makeText(PlaySong.this, "Repeat OFF", Toast.LENGTH_SHORT).show();
                 }
-                updateRepeatButton();
-
-                Toast.makeText(
-                        PlaySong.this,
-                        isRepeat ? "Repeat ON" : "Repeat OFF",
-                        Toast.LENGTH_SHORT
-                ).show();
             }
         });
 
@@ -254,6 +271,7 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
     protected void onResume() {
         super.onResume();
         MusicService.addListener(this);
+        AdManager.getInstance().loadRewardedAd(this);
         if (serviceBound && musicService != null) {
             updateSongInfo();
             updatePlayButton();

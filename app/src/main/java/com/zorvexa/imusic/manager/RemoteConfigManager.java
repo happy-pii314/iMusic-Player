@@ -33,9 +33,11 @@ public class RemoteConfigManager {
     public static final String KEY_APP_OPEN_ENABLED = "is_app_open_ad_enabled";
     public static final String KEY_NATIVE_ENABLED = "is_native_ad_enabled";
     public static final String KEY_INTERSTITIAL_ENABLED = "is_interstitial_ad_enabled";
+    public static final String KEY_REWARDED_ENABLED = "is_rewarded_ad_enabled";
     public static final String KEY_APP_OPEN_UNIT_ID = "app_open_ad_unit_id";
     public static final String KEY_NATIVE_UNIT_ID = "native_ad_unit_id";
     public static final String KEY_INTERSTITIAL_UNIT_ID = "interstitial_ad_unit_id";
+    public static final String KEY_REWARDED_UNIT_ID = "rewarded_ad_unit_id";
     public static final String KEY_INTERSTITIAL_INTERVAL = "interstitial_ad_interval_clicks";
     public static final String KEY_ONBOARDING_ENABLED = "is_onboarding_enabled";
     public static final String KEY_ONBOARDING_COUNT = "onboarding_screens_count";
@@ -50,9 +52,11 @@ public class RemoteConfigManager {
     private boolean isAppOpenAdEnabled = true;
     private boolean isNativeAdEnabled = true;
     private boolean isInterstitialAdEnabled = true;
+    private boolean isRewardedAdEnabled = true;
     private String appOpenAdUnitId = "";
     private String nativeAdUnitId = "";
     private String interstitialAdUnitId = "";
+    private String rewardedAdUnitId = "";
     private int interstitialIntervalClicks = 1;
     private boolean isOnboardingEnabled = true;
     private int onboardingScreensCount = 3;
@@ -70,7 +74,9 @@ public class RemoteConfigManager {
             "    \"native_unit_id\": \"ca-app-pub-3940256099942544/2247696110\",\n" +
             "    \"interstitial_enabled\": true,\n" +
             "    \"interstitial_unit_id\": \"ca-app-pub-3940256099942544/1033173712\",\n" +
-            "    \"interstitial_interval_clicks\": 1\n" +
+            "    \"interstitial_interval_clicks\": 1,\n" +
+            "    \"rewarded_enabled\": true,\n" +
+            "    \"rewarded_unit_id\": \"ca-app-pub-3940256099942544/5224354917\"\n" +
             "  },\n" +
             "  \"onboarding\": {\n" +
             "    \"enabled\": true,\n" +
@@ -174,10 +180,12 @@ public class RemoteConfigManager {
                     if (adsObj.has("app_open_enabled")) isAppOpenAdEnabled = adsObj.optBoolean("app_open_enabled", true);
                     if (adsObj.has("native_enabled")) isNativeAdEnabled = adsObj.optBoolean("native_enabled", true);
                     if (adsObj.has("interstitial_enabled")) isInterstitialAdEnabled = adsObj.optBoolean("interstitial_enabled", true);
+                    if (adsObj.has("rewarded_enabled")) isRewardedAdEnabled = adsObj.optBoolean("rewarded_enabled", true);
 
                     if (adsObj.has("app_open_unit_id")) appOpenAdUnitId = adsObj.optString("app_open_unit_id", "");
                     if (adsObj.has("native_unit_id")) nativeAdUnitId = adsObj.optString("native_unit_id", "");
                     if (adsObj.has("interstitial_unit_id")) interstitialAdUnitId = adsObj.optString("interstitial_unit_id", "");
+                    if (adsObj.has("rewarded_unit_id")) rewardedAdUnitId = adsObj.optString("rewarded_unit_id", "");
 
                     if (adsObj.has("interstitial_interval_clicks")) {
                         interstitialIntervalClicks = adsObj.optInt("interstitial_interval_clicks", 1);
@@ -187,9 +195,11 @@ public class RemoteConfigManager {
                 if (json.has("is_app_open_ad_enabled")) isAppOpenAdEnabled = json.optBoolean("is_app_open_ad_enabled", true);
                 if (json.has("is_native_ad_enabled")) isNativeAdEnabled = json.optBoolean("is_native_ad_enabled", true);
                 if (json.has("is_interstitial_ad_enabled")) isInterstitialAdEnabled = json.optBoolean("is_interstitial_ad_enabled", true);
+                if (json.has("is_rewarded_ad_enabled")) isRewardedAdEnabled = json.optBoolean("is_rewarded_ad_enabled", true);
                 if (json.has("app_open_ad_unit_id")) appOpenAdUnitId = json.optString("app_open_ad_unit_id", "");
                 if (json.has("native_ad_unit_id")) nativeAdUnitId = json.optString("native_ad_unit_id", "");
                 if (json.has("interstitial_ad_unit_id")) interstitialAdUnitId = json.optString("interstitial_ad_unit_id", "");
+                if (json.has("rewarded_ad_unit_id")) rewardedAdUnitId = json.optString("rewarded_ad_unit_id", "");
                 if (json.has("interstitial_ad_interval_clicks")) interstitialIntervalClicks = json.optInt("interstitial_ad_interval_clicks", 1);
             }
 
@@ -249,6 +259,9 @@ public class RemoteConfigManager {
         String interStr = remoteConfig.getString(KEY_INTERSTITIAL_ENABLED);
         if (!TextUtils.isEmpty(interStr)) isInterstitialAdEnabled = remoteConfig.getBoolean(KEY_INTERSTITIAL_ENABLED);
 
+        String rewardStr = remoteConfig.getString(KEY_REWARDED_ENABLED);
+        if (!TextUtils.isEmpty(rewardStr)) isRewardedAdEnabled = remoteConfig.getBoolean(KEY_REWARDED_ENABLED);
+
         String openId = remoteConfig.getString(KEY_APP_OPEN_UNIT_ID);
         if (!TextUtils.isEmpty(openId)) appOpenAdUnitId = openId;
 
@@ -257,6 +270,9 @@ public class RemoteConfigManager {
 
         String interId = remoteConfig.getString(KEY_INTERSTITIAL_UNIT_ID);
         if (!TextUtils.isEmpty(interId)) interstitialAdUnitId = interId;
+
+        String rewardId = remoteConfig.getString(KEY_REWARDED_UNIT_ID);
+        if (!TextUtils.isEmpty(rewardId)) rewardedAdUnitId = rewardId;
 
         int interval = (int) remoteConfig.getLong(KEY_INTERSTITIAL_INTERVAL);
         if (interval > 0) interstitialIntervalClicks = interval;
@@ -299,6 +315,10 @@ public class RemoteConfigManager {
         return isInterstitialAdEnabled;
     }
 
+    public boolean isRewardedAdEnabled() {
+        return isRewardedAdEnabled;
+    }
+
     public String getAppOpenAdUnitId(Context context) {
         if (!TextUtils.isEmpty(appOpenAdUnitId)) {
             return appOpenAdUnitId;
@@ -318,6 +338,13 @@ public class RemoteConfigManager {
             return interstitialAdUnitId;
         }
         return context.getString(R.string.interstitial_ad_unit_id);
+    }
+
+    public String getRewardedAdUnitId(Context context) {
+        if (!TextUtils.isEmpty(rewardedAdUnitId)) {
+            return rewardedAdUnitId;
+        }
+        return context.getString(R.string.rewarded_ad_unit_id);
     }
 
     public int getInterstitialIntervalClicks() {

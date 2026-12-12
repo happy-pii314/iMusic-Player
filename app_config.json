@@ -9,7 +9,9 @@
     "native_unit_id": "ca-app-pub-3940256099942544/2247696110",
     "interstitial_enabled": true,
     "interstitial_unit_id": "ca-app-pub-3940256099942544/1033173712",
-    "interstitial_interval_clicks": 1
+    "interstitial_interval_clicks": 1,
+    "rewarded_enabled": true,
+    "rewarded_unit_id": "ca-app-pub-3940256099942544/5224354917"
   },
   "onboarding": {
     "enabled": true,

@@ -14,7 +14,9 @@
     "native_unit_id": "ca-app-pub-3940256099942544/2247696110",
     "interstitial_enabled": true,
     "interstitial_unit_id": "ca-app-pub-3940256099942544/1033173712",
-    "interstitial_interval_clicks": 1
+    "interstitial_interval_clicks": 1,
+    "rewarded_enabled": true,
+    "rewarded_unit_id": "ca-app-pub-3940256099942544/5224354917"
   },
   "onboarding": {
     "enabled": true,
@@ -43,6 +45,10 @@
         <value>true</value>
     </entry>
     <entry>
+        <key>is_rewarded_ad_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
         <key>app_open_ad_unit_id</key>
         <value>ca-app-pub-3940256099942544/9257395921</value>
     </entry>
@@ -53,6 +59,10 @@
     <entry>
         <key>interstitial_ad_unit_id</key>
         <value>ca-app-pub-3940256099942544/1033173712</value>
+    </entry>
+    <entry>
+        <key>rewarded_ad_unit_id</key>
+        <value>ca-app-pub-3940256099942544/5224354917</value>
     </entry>
     <entry>
         <key>interstitial_ad_interval_clicks</key>

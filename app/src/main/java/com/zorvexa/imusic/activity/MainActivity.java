@@ -292,17 +292,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void playSearchResultAtPosition(int position) {
+    private void playSearchResultAtPosition(final int position) {
         if (position < 0 || position >= searchSongPaths.size()) {
             return;
         }
 
-        Intent intent = new Intent(MainActivity.this, PlaySong.class);
-        intent.putStringArrayListExtra("songs", searchSongPaths);
-        intent.putExtra("position", position);
-        startActivity(intent);
-
-        AdManager.getInstance().showInterstitialAd(MainActivity.this, null);
+        AdManager.getInstance().showRewardedAd(MainActivity.this, new Runnable() {
+            @Override
+            public void run() {
+                Intent intent = new Intent(MainActivity.this, PlaySong.class);
+                intent.putStringArrayListExtra("songs", searchSongPaths);
+                intent.putExtra("position", position);
+                startActivity(intent);
+            }
+        });
     }
 
     private void hideKeyboard() {
@@ -347,6 +350,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         AdManager.getInstance().loadInterstitialAd(this);
+        AdManager.getInstance().loadRewardedAd(this);
         updateFavoritesButton();
         if (allSongsAdapter != null) {
             allSongsAdapter.notifyDataSetChanged();
@@ -487,17 +491,20 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Immediately opens the PlaySong player screen and begins playback.
      */
-    private void playSongAtPosition(int position) {
+    private void playSongAtPosition(final int position) {
         if (position < 0 || position >= allSongPaths.size()) {
             return;
         }
 
-        Intent intent = new Intent(MainActivity.this, PlaySong.class);
-        intent.putStringArrayListExtra("songs", allSongPaths);
-        intent.putExtra("position", position);
-        startActivity(intent);
-
-        AdManager.getInstance().showInterstitialAd(MainActivity.this, null);
+        AdManager.getInstance().showRewardedAd(MainActivity.this, new Runnable() {
+            @Override
+            public void run() {
+                Intent intent = new Intent(MainActivity.this, PlaySong.class);
+                intent.putStringArrayListExtra("songs", allSongPaths);
+                intent.putExtra("position", position);
+                startActivity(intent);
+            }
+        });
     }
 
     /**
