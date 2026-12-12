@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "374075546859",
+    "project_id": "imusic-46b19",
+    "storage_bucket": "imusic-46b19.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:374075546859:android:e6c0312a56642e0cfcf2ae",
+        "android_client_info": {
+          "package_name": "com.zorvexa.imusic"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyChBor0K7005Eier5d5rQyKD7W6OhmY6Y4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

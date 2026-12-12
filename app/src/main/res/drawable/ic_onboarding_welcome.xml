@@ -1,0 +1,49 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="160"
+    android:viewportHeight="160">
+
+    <!-- Outer Glow Circle -->
+    <path
+        android:fillAlpha="0.15"
+        android:fillColor="#FF416C"
+        android:pathData="M80,80m-72,0a72,72 0,1 1,144 0a72,72 0,1 1,-144 0" />
+
+    <!-- Inner Circle with Gradient -->
+    <path
+        android:pathData="M80,80m-56,0a56,56 0,1 1,112 0a56,56 0,1 1,-112 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:angle="135"
+                android:endColor="#8A2387"
+                android:startColor="#FF416C"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Headphones Band -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M56,84 C56,66 67,52 80,52 C93,52 104,66 104,84"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+
+    <!-- Left Ear Cup -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,78 h8 a4,4 0,0 1,4 4 v14 a4,4 0,0 1,-4 4 h-8 a4,4 0,0 1,-4 -4 v-14 a4,4 0,0 1,4 -4 z" />
+
+    <!-- Right Ear Cup -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M98,78 h8 a4,4 0,0 1,4 4 v14 a4,4 0,0 1,-4 4 h-8 a4,4 0,0 1,-4 -4 v-14 a4,4 0,0 1,4 -4 z" />
+
+    <!-- Music Note in Center -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M78,74 v18 a6,6 0,1 1,-4,-5.7 v-14.3 h12 v8 h-4 v-6 z" />
+
+</vector>

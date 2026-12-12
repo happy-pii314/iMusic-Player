@@ -2,4 +2,15 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="app_bg">#11121A</color>
+    <color name="card_bg">#1A1C29</color>
+    <color name="mini_player_bg">#1F2130</color>
+    <color name="mini_player_border">#2E3147</color>
+    <color name="splash_bg">#0F0F1A</color>
+    <color name="ad_bg">#1A1A2E</color>
+    <color name="ad_badge_bg">#FFC107</color>
+    <color name="ad_badge_text">#000000</color>
+    <color name="ad_btn_bg">#FF4B2B</color>
+    <color name="ad_text_primary">#FFFFFF</color>
+    <color name="ad_text_secondary">#AAAAAA</color>
 </resources>

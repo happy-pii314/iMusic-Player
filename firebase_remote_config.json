@@ -1,0 +1,11 @@
+{
+  "parameters": {
+    "app_config": {
+      "defaultValue": {
+        "value": "{\n  \"splash\": {\n    \"duration_ms\": 2000\n  },\n  \"ads\": {\n    \"app_open_enabled\": true,\n    \"app_open_unit_id\": \"ca-app-pub-3940256099942544/9257395921\",\n    \"native_enabled\": true,\n    \"native_unit_id\": \"ca-app-pub-3940256099942544/2247696110\",\n    \"interstitial_enabled\": true,\n    \"interstitial_unit_id\": \"ca-app-pub-3940256099942544/1033173712\",\n    \"interstitial_interval_clicks\": 1\n  },\n  \"onboarding\": {\n    \"enabled\": true,\n    \"screens_count\": 3,\n    \"screens_order\": \"s1,s2,s3\",\n    \"force_show\": false\n  }\n}"
+      },
+      "valueType": "JSON",
+      "description": "Single master configuration parameter controlling Splash, Ads, and Onboarding"
+    }
+  }
+}

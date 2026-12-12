@@ -1,4 +1,4 @@
-package com.example.imusic;
+package com.zorvexa.imusic;
 
 import org.junit.Test;
 

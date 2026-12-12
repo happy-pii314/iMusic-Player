@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="160"
+    android:viewportHeight="160">
+
+    <!-- Outer Glow Circle -->
+    <path
+        android:fillAlpha="0.15"
+        android:fillColor="#4A00E0"
+        android:pathData="M80,80m-72,0a72,72 0,1 1,144 0a72,72 0,1 1,-144 0" />
+
+    <!-- Inner Circle with Blue/Violet Gradient -->
+    <path
+        android:pathData="M80,80m-56,0a56,56 0,1 1,112 0a56,56 0,1 1,-112 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:angle="135"
+                android:endColor="#8E2DE2"
+                android:startColor="#4A00E0"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Folder Silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.9"
+        android:pathData="M52,62 L66,62 L72,68 L108,68 C111,68 113,70 113,73 L113,101 C113,104 111,106 108,106 L52,106 C49,106 47,104 47,101 L47,67 C47,64 49,62 52,62 Z" />
+
+    <!-- Heart on Folder (Pink) -->
+    <path
+        android:fillColor="#FF416C"
+        android:pathData="M70,82 C67,77 60,78 60,84 C60,90 70,95 70,95 C70,95 80,90 80,84 C80,78 73,77 70,82 Z" />
+
+    <!-- Search Magnifying Glass (White) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4A00E0"
+        android:strokeWidth="3.5"
+        android:pathData="M92,84m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4A00E0"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.5"
+        android:pathData="M98,90 L105,97" />
+
+</vector>

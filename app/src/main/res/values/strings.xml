@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">iMusic</string>
+    <string name="splash_tagline">Feel the Rhythm • Listen Offline</string>
+    <string name="ad_attribution">Ad</string>
+    <string name="ad_loading">Loading ad...</string>
+
+    <!-- Google AdMob Official Test IDs (Replace with your live AdMob IDs for production) -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="app_open_ad_unit_id">ca-app-pub-3940256099942544/9257395921</string>
+    <string name="native_ad_unit_id">ca-app-pub-3940256099942544/2247696110</string>
+    <string name="interstitial_ad_unit_id">ca-app-pub-3940256099942544/1033173712</string>
 </resources>

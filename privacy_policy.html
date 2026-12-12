@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - iMusic Offline Music Player</title>
+    <style>
+        :root {
+            --bg-color: #0d0f17;
+            --surface-color: #161926;
+            --surface-card: #1c2032;
+            --border-color: #2b304c;
+            --text-primary: #f0f3fa;
+            --text-secondary: #9da6be;
+            --text-muted: #6b7280;
+            --accent-pink: #ff416c;
+            --accent-purple: #8a2387;
+            --accent-gradient: linear-gradient(135deg, #ff416c 0%, #8a2387 100%);
+            --badge-bg: rgba(255, 65, 108, 0.12);
+            --badge-border: rgba(255, 65, 108, 0.3);
+            --code-bg: #22273d;
+            --radius-sm: 8px;
+            --radius-md: 14px;
+            --radius-lg: 20px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            line-height: 1.65;
+            padding: 0 16px 60px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .container {
+            max-width: 860px;
+            margin: 0 auto;
+        }
+
+        /* Header section */
+        header {
+            padding: 50px 0 35px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 40px;
+        }
+
+        .app-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            border-radius: 999px;
+            background: var(--badge-bg);
+            border: 1px solid var(--badge-border);
+            color: var(--accent-pink);
+            font-size: 0.85rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            margin-bottom: 18px;
+        }
+
+        header h1 {
+            font-size: 2.4rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+        }
+
+        .subtitle {
+            font-size: 1.05rem;
+            color: var(--text-secondary);
+            margin-bottom: 14px;
+        }
+
+        .meta-info {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .meta-info span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* Quick Highlights Card */
+        .highlight-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 24px 28px;
+            margin-bottom: 35px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        .highlight-card h2 {
+            font-size: 1.25rem;
+            color: #fff;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .highlight-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+            margin-top: 14px;
+        }
+
+        .highlight-item {
+            background: var(--surface-card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: var(--radius-md);
+            padding: 16px;
+        }
+
+        .highlight-item strong {
+            display: block;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            margin-bottom: 6px;
+        }
+
+        .highlight-item p {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            line-height: 1.5;
+        }
+
+        /* Navigation Table of Contents */
+        .toc {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 20px 24px;
+            margin-bottom: 35px;
+        }
+
+        .toc h3 {
+            font-size: 1rem;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .toc ul {
+            list-style: none;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 8px 16px;
+        }
+
+        .toc a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: color 0.2s ease;
+        }
+
+        .toc a:hover {
+            color: var(--accent-pink);
+            text-decoration: underline;
+        }
+
+        /* Sections */
+        section {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 28px;
+            margin-bottom: 24px;
+        }
+
+        section h2 {
+            font-size: 1.35rem;
+            color: #ffffff;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        p {
+            color: var(--text-secondary);
+            margin-bottom: 14px;
+            font-size: 0.95rem;
+        }
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+
+        ul, ol {
+            color: var(--text-secondary);
+            margin-left: 20px;
+            margin-bottom: 16px;
+            font-size: 0.95rem;
+        }
+
+        li {
+            margin-bottom: 8px;
+        }
+
+        /* Tables */
+        .table-responsive {
+            overflow-x: auto;
+            margin: 16px 0;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            text-align: left;
+            background: var(--surface-card);
+        }
+
+        th {
+            background: rgba(255, 65, 108, 0.08);
+            color: #fff;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 600;
+        }
+
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-secondary);
+            vertical-align: top;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        code {
+            background: var(--code-bg);
+            color: #ff9bb2;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.85em;
+        }
+
+        /* Links */
+        a {
+            color: #ff6584;
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        /* Note Callout */
+        .callout {
+            background: rgba(138, 35, 135, 0.12);
+            border-left: 4px solid var(--accent-purple);
+            border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+            padding: 14px 18px;
+            margin: 16px 0;
+        }
+
+        .callout p {
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            margin: 0;
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding-top: 30px;
+            border-top: 1px solid var(--border-color);
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        footer p {
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        @media (max-width: 600px) {
+            header h1 {
+                font-size: 1.8rem;
+            }
+            section {
+                padding: 20px 16px;
+            }
+            .highlight-card {
+                padding: 20px 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="app-badge">🎵 Android Application Policy</div>
+        <h1>Privacy Policy</h1>
+        <p class="subtitle"><strong>iMusic - Offline Music Player</strong> (com.zorvexa.imusic)</p>
+        <div class="meta-info">
+            <span>📅 <strong>Effective Date:</strong> October 28, 2026</span>
+            <span>🔄 <strong>Last Updated:</strong> October 28, 2026</span>
+            <span>📱 <strong>Platform:</strong> Google Play Store (Android)</span>
+        </div>
+    </header>
+
+    <!-- Quick Highlights -->
+    <div class="highlight-card">
+        <h2>⚡ Privacy at a Glance</h2>
+        <div class="highlight-grid">
+            <div class="highlight-item">
+                <strong>🔒 100% Offline Audio Playback</strong>
+                <p>Your songs, audio tracks, and music metadata remain strictly on your device. We never upload, transfer, or store your music files on any server.</p>
+            </div>
+            <div class="highlight-item">
+                <strong>🚫 No Account or Personal Data Collection</strong>
+                <p>We do not require accounts, logins, email addresses, phone numbers, or passwords. Your favorite songs and playback settings are stored locally on your phone.</p>
+            </div>
+            <div class="highlight-item">
+                <strong>🛡️ Google Play Certified Compliance</strong>
+                <p>Our app adheres to the Google Play Developer Program Policies, GDPR (EU/UK), and CCPA/CPRA (California) privacy frameworks.</p>
+            </div>
+            <div class="highlight-item">
+                <strong>📢 Transparent Advertising & Analytics</strong>
+                <p>Ad-supported via Google AdMob and configured with Firebase Remote Config using industry-standard privacy protections and opt-out controls.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Table of Contents -->
+    <nav class="toc">
+        <h3>Contents</h3>
+        <ul>
+            <li><a href="#overview">1. Introduction & Overview</a></li>
+            <li><a href="#permissions">2. Device Permissions Used</a></li>
+            <li><a href="#information">3. Information Collection & Use</a></li>
+            <li><a href="#audio-privacy">4. Local Storage & Audio Privacy</a></li>
+            <li><a href="#advertising">5. Third-Party Advertising (AdMob)</a></li>
+            <li><a href="#analytics">6. Firebase & Cloud Services</a></li>
+            <li><a href="#gdpr-ccpa">7. GDPR & CCPA/CPRA Privacy Rights</a></li>
+            <li><a href="#children">8. Children's Privacy (COPPA)</a></li>
+            <li><a href="#security">9. Data Security & Retention</a></li>
+            <li><a href="#changes">10. Policy Updates & Contact</a></li>
+        </ul>
+    </nav>
+
+    <!-- Section 1: Overview -->
+    <section id="overview">
+        <h2>1. Introduction & Overview</h2>
+        <p>Welcome to <strong>iMusic - Offline Music Player</strong> ("we", "our", or "the App"), developed for Android devices. We are committed to protecting and respecting your personal privacy.</p>
+        <p>This Privacy Policy explains how our application handles information, the Android device permissions we request, and how third-party services integrated into the app function. By downloading, installing, or using iMusic, you consent to the practices described in this policy.</p>
+        <div class="callout">
+            <p><strong>Core Guarantee:</strong> iMusic is built primarily as an offline local media player. We believe that your personal music library belongs solely to you. We do not inspect, listen to, copy, or upload your audio files to any cloud or external infrastructure.</p>
+        </div>
+    </section>
+
+    <!-- Section 2: Permissions -->
+    <section id="permissions">
+        <h2>2. Android Device Permissions Requested</h2>
+        <p>To deliver music playback, playlist management, and background controls, iMusic requests specific system permissions. Each permission is strictly limited to its stated purpose:</p>
+
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Permission</th>
+                        <th>Target Version</th>
+                        <th>Purpose & Justification</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>READ_MEDIA_AUDIO</code></td>
+                        <td>Android 13+ (API 33+)</td>
+                        <td>Allows iMusic to discover, scan, and play local audio files (MP3, WAV, AAC, FLAC) stored on your device storage. Does NOT access photos, videos, or documents.</td>
+                    </tr>
+                    <tr>
+                        <td><code>READ_EXTERNAL_STORAGE</code></td>
+                        <td>Android 12 and below</td>
+                        <td>Allows legacy devices to read audio files from your external SD card or internal media directories.</td>
+                    </tr>
+                    <tr>
+                        <td><code>FOREGROUND_SERVICE</code><br><code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code></td>
+                        <td>Android 9+ / Android 14+</td>
+                        <td>Enables seamless audio playback when the app is minimized or when the device screen is switched off, in accordance with Android background playback standards.</td>
+                    </tr>
+                    <tr>
+                        <td><code>POST_NOTIFICATIONS</code></td>
+                        <td>Android 13+ (API 33+)</td>
+                        <td>Allows the app to show the persistent media notification containing playback controls (Play, Pause, Next, Previous, Song Title, and Album Artwork).</td>
+                    </tr>
+                    <tr>
+                        <td><code>INTERNET</code><br><code>ACCESS_NETWORK_STATE</code></td>
+                        <td>All Android versions</td>
+                        <td>Required strictly for third-party SDKs: serving Google AdMob advertisements and fetching dynamic configurations from Firebase Remote Config. <em>The music engine itself does not stream audio or upload files.</em></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Section 3: Information Collection -->
+    <section id="information">
+        <h2>3. Information Collection & Use</h2>
+        <p>We classify information handling into two clear categories:</p>
+
+        <h3>A. Information We Do NOT Collect</h3>
+        <ul>
+            <li><strong>Personal Identity:</strong> We do not ask for your real name, email address, physical address, phone number, or government IDs.</li>
+            <li><strong>User Accounts:</strong> There is no user registration or sign-in mechanism; all features are accessible instantly without accounts.</li>
+            <li><strong>Microphone or Recording:</strong> We never record your audio or capture ambient sound.</li>
+            <li><strong>Financial Data:</strong> iMusic does not collect credit card, bank, or payment details.</li>
+        </ul>
+
+        <h3>B. Information Collected Automatically by Third Parties</h3>
+        <p>When you are connected to the Internet, third-party libraries (Google AdMob and Google Firebase) may automatically collect standard diagnostic and device data, including:</p>
+        <ul>
+            <li>Device information (hardware model, operating system version, screen resolution, locale/language).</li>
+            <li>Anonymous advertising identifiers (Google Advertising ID / AAID), subject to your device settings.</li>
+            <li>Network connection state and coarse IP address (used for approximate geographic location to serve localized ads).</li>
+            <li>App performance metrics (crash logs, memory events, and ad impressions).</li>
+        </ul>
+    </section>
+
+    <!-- Section 4: Local Storage -->
+    <section id="audio-privacy">
+        <h2>4. Local Storage & Audio Privacy</h2>
+        <p>iMusic indexes your local audio files using the standard Android <code>MediaStore</code> API. Here is our solemn commitment regarding your media:</p>
+        <ul>
+            <li><strong>Zero Server Transmission:</strong> Your music files, audio tracks, artist metadata, album artwork, and personal voice notes never leave your smartphone.</li>
+            <li><strong>Local Favorites & Preferences:</strong> When you mark a track as a favorite, customize playback order, or complete the onboarding tutorial, these settings are saved exclusively inside your device's private sandboxed storage (<code>SharedPreferences</code>).</li>
+            <li><strong>Data Wipeout:</strong> If you uninstall iMusic or clear app data via Android Settings, all local preferences and favorite lists are permanently deleted from your phone.</li>
+        </ul>
+    </section>
+
+    <!-- Section 5: Advertising -->
+    <section id="advertising">
+        <h2>5. Third-Party Advertising (Google AdMob)</h2>
+        <p>iMusic is offered as a free-to-use application. To support ongoing maintenance and feature development, we display non-intrusive advertisements provided by <strong>Google AdMob</strong> (Google LLC).</p>
+        <p>AdMob may use cookies, device identifiers (AAID), and related technologies to serve relevant ads based on your interests or non-personalized generic ads.</p>
+
+        <p><strong>Ad Formats displayed in iMusic:</strong></p>
+        <ul>
+            <li><strong>App Open Ads:</strong> Brief display upon app launch.</li>
+            <li><strong>Interstitial Ads:</strong> Full-screen interstitial ads shown at measured intervals (e.g., when launching favorite tracks or navigating key screens).</li>
+            <li><strong>Native & Banner Ads:</strong> Embedded seamlessly into navigation screens and the bottom banner.</li>
+        </ul>
+
+        <p>For more details on how Google processes ad data, please review:</p>
+        <ul>
+            <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy & Terms Policy</a></li>
+            <li><a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">How Google uses information from sites or apps that use their services</a></li>
+            <li><a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">Google Ads Personalization Controls</a></li>
+        </ul>
+
+        <div class="callout">
+            <p><strong>Opting Out of Personalized Ads:</strong> You can reset or disable your Advertising ID at any time directly on your Android device: Navigate to <em>Settings &rarr; Privacy &rarr; Ads &rarr; Reset Advertising ID</em> or <em>Delete Advertising ID</em>.</p>
+        </div>
+    </section>
+
+    <!-- Section 6: Firebase -->
+    <section id="analytics">
+        <h2>6. Firebase Remote Config & Diagnostics</h2>
+        <p>iMusic integrates <strong>Google Firebase Remote Config</strong> to manage app configurations remotely. This allows us to adjust ad intervals, customize the onboarding screens, or enable bug fixes without requiring a mandatory Google Play app update.</p>
+        <ul>
+            <li>Firebase Remote Config exchanges non-personal device attributes (such as app version, OS version, and language) to deliver the appropriate configuration payload.</li>
+            <li>No personal audio data, search queries, or user identities are transmitted to Firebase.</li>
+            <li>Learn more at <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener noreferrer">Firebase Privacy and Security Documentation</a>.</li>
+        </ul>
+    </section>
+
+    <!-- Section 7: GDPR & CCPA -->
+    <section id="gdpr-ccpa">
+        <h2>7. GDPR & CCPA/CPRA Privacy Rights</h2>
+        <p>We respect the privacy rights of users located across the globe, including the European Economic Area (EEA), the United Kingdom (UK), and California (USA).</p>
+
+        <h3>European Union / UK Users (GDPR)</h3>
+        <p>Under the EU General Data Protection Regulation, you have the following rights:</p>
+        <ul>
+            <li><strong>Right of Access & Portability:</strong> Since we store no identifiable personal data on remote servers, your local music files and app preferences remain directly accessible on your device.</li>
+            <li><strong>Right to Erasure ("Right to be Forgotten"):</strong> You can erase all app-related preferences and cached data at any time by clearing the app data in Android Settings or uninstalling the app.</li>
+            <li><strong>Right to Withdraw Consent:</strong> You may modify ad tracking permissions and notification permissions at any time within your device settings.</li>
+        </ul>
+
+        <h3>California Residents (CCPA / CPRA)</h3>
+        <p>Under the California Consumer Privacy Act and California Privacy Rights Act:</p>
+        <ul>
+            <li>We do not sell, rent, or trade your personal information to third parties.</li>
+            <li>You have the right to request disclosure of third-party advertising data practices.</li>
+            <li>You have the right not to receive discriminatory treatment for exercising your privacy rights.</li>
+        </ul>
+    </section>
+
+    <!-- Section 8: Children's Privacy -->
+    <section id="children">
+        <h2>8. Children's Privacy (COPPA)</h2>
+        <p>iMusic does not knowingly collect, request, or solicit personal information from children under the age of 13 (or under 16 in certain European jurisdictions). Our offline audio player is intended for general audiences.</p>
+        <p>If you are a parent or legal guardian and believe that your child has provided us with personal information, please contact us immediately so we can take appropriate steps to remove such information.</p>
+    </section>
+
+    <!-- Section 9: Security -->
+    <section id="security">
+        <h2>9. Data Security & Storage Integrity</h2>
+        <p>We implement industry-standard security safeguards to protect your experience:</p>
+        <ul>
+            <li><strong>No Cloud Storage:</strong> By avoiding external server uploads of your private media files, the risk of external database breaches or unauthorized audio leaks is virtually eliminated.</li>
+            <li><strong>Sandboxed Android Storage:</strong> All favorites and configuration settings are stored inside the application's secure private directory, inaccessible to other standard Android applications.</li>
+            <li><strong>Encrypted Transport:</strong> When communicating with Google AdMob and Firebase Remote Config, all network traffic is secured via encrypted HTTPS / TLS protocols.</li>
+        </ul>
+    </section>
+
+    <!-- Section 10: Changes & Contact -->
+    <section id="changes">
+        <h2>10. Updates to This Policy & Contact Information</h2>
+        <p>We may update our Privacy Policy periodically to reflect changes in our practices, legal requirements, or Android platform updates. Any updates will be published with a refreshed <strong>Last Updated</strong> date at the top of this document. We encourage you to review this policy periodically.</p>
+
+        <h3 style="margin-top: 18px; margin-bottom: 8px;">Contact Us</h3>
+        <p>If you have any questions, suggestions, or concerns regarding this Privacy Policy or your data privacy while using iMusic, please contact our support team:</p>
+        <ul>
+            <li><strong>Application:</strong> iMusic - Offline Music Player</li>
+            <li><strong>Package Name:</strong> <code>com.zorvexa.imusic</code></li>
+            <li><strong>Developer Email:</strong> <a href="mailto:happynation014@gmail.com">happynation014@gmail.com</a> (or your Google Play developer contact email)</li>
+            <li><strong>Privacy Inquiries:</strong> <a href="mailto:happynation014@gmail.com">happynation014@gmail.com</a></li>
+        </ul>
+    </section>
+
+    <footer>
+        <p>&copy; 2026 iMusic Development Team. All rights reserved.</p>
+        <p>This privacy policy is designed for compliance with Google Play Developer Policies and global privacy regulations.</p>
+    </footer>
+</div>
+
+</body>
+</html>

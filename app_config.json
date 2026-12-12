@@ -1,0 +1,20 @@
+{
+  "splash": {
+    "duration_ms": 2000
+  },
+  "ads": {
+    "app_open_enabled": true,
+    "app_open_unit_id": "ca-app-pub-3940256099942544/9257395921",
+    "native_enabled": true,
+    "native_unit_id": "ca-app-pub-3940256099942544/2247696110",
+    "interstitial_enabled": true,
+    "interstitial_unit_id": "ca-app-pub-3940256099942544/1033173712",
+    "interstitial_interval_clicks": 1
+  },
+  "onboarding": {
+    "enabled": true,
+    "screens_count": 3,
+    "screens_order": "s1,s2,s3",
+    "force_show": false
+  }
+}

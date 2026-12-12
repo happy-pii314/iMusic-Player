@@ -1,0 +1,158 @@
+package com.zorvexa.imusic.activity;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.zorvexa.imusic.R;
+import com.zorvexa.imusic.adapter.SongAdapter;
+import com.zorvexa.imusic.ads.AdManager;
+import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.model.Song;
+import com.zorvexa.imusic.service.MiniPlayerHelper;
+
+import java.util.ArrayList;
+
+/**
+ * Activity displaying the songs contained inside a specific storage folder.
+ * Opens the play music screen (PlaySong) immediately upon clicking any song.
+ */
+public class FolderSongsActivity extends AppCompatActivity {
+
+    private ImageButton btnBackFolderSongs;
+    private TextView tvFolderTitle;
+    private TextView tvFolderSongCount;
+    private ListView folderSongsListView;
+    private FrameLayout nativeAdContainerFolder;
+
+    private String folderName;
+    private ArrayList<Song> folderSongs = new ArrayList<>();
+    private SongAdapter songAdapter;
+    private MiniPlayerHelper miniPlayerHelper;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_folder_songs);
+
+        btnBackFolderSongs = findViewById(R.id.btnBackFolderSongs);
+        tvFolderTitle = findViewById(R.id.tvFolderTitle);
+        tvFolderSongCount = findViewById(R.id.tvFolderSongCount);
+        folderSongsListView = findViewById(R.id.folderSongsListView);
+        nativeAdContainerFolder = findViewById(R.id.nativeAdContainerFolder);
+
+        // Initialize Mini Player
+        miniPlayerHelper = new MiniPlayerHelper(this, findViewById(R.id.miniPlayerLayout));
+
+        btnBackFolderSongs.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+
+        // Retrieve data from intent
+        Intent intent = getIntent();
+        if (intent != null) {
+            folderName = intent.getStringExtra("folder_name");
+            ArrayList<Song> receivedSongs = (ArrayList<Song>) intent.getSerializableExtra("folder_songs");
+            if (receivedSongs != null) {
+                folderSongs = receivedSongs;
+            }
+        }
+
+        if (folderName == null || folderName.isEmpty()) {
+            folderName = "Folder";
+        }
+        tvFolderTitle.setText(folderName);
+
+        int count = folderSongs.size();
+        tvFolderSongCount.setText(count + (count == 1 ? " song" : " songs"));
+
+        // Setup SongAdapter with both favorite toggle and song row click to play
+        songAdapter = new SongAdapter(
+                this,
+                folderSongs,
+                new SongAdapter.OnFavoriteClickListener() {
+                    @Override
+                    public void onFavoriteClick(Song song, int position) {
+                        boolean isFav = FavoritesManager.getInstance(FolderSongsActivity.this).toggleFavorite(song);
+                        song.setFavorite(isFav);
+                        songAdapter.notifyDataSetChanged();
+                        Toast.makeText(
+                                FolderSongsActivity.this,
+                                isFav ? "Added to Favorites ❤️" : "Removed from Favorites",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                },
+                new SongAdapter.OnSongClickListener() {
+                    @Override
+                    public void onSongClick(Song song, int position) {
+                        playSongAtPosition(position);
+                    }
+                }
+        );
+        folderSongsListView.setAdapter(songAdapter);
+
+        // Backup ListView onItemClick
+        folderSongsListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                playSongAtPosition(position);
+            }
+        });
+
+        // Load Small Native Ad at bottom
+        AdManager.getInstance().loadSmallNativeAd(this, nativeAdContainerFolder);
+    }
+
+    /**
+     * Opens PlaySong screen immediately and plays the selected song from this folder.
+     */
+    private void playSongAtPosition(int position) {
+        if (position < 0 || position >= folderSongs.size()) {
+            return;
+        }
+
+        ArrayList<String> paths = new ArrayList<>();
+        for (Song s : folderSongs) {
+            paths.add(s.getPath());
+        }
+
+        Intent playerIntent = new Intent(FolderSongsActivity.this, PlaySong.class);
+        playerIntent.putStringArrayListExtra("songs", paths);
+        playerIntent.putExtra("position", position);
+        startActivity(playerIntent);
+
+        // Show Interstitial Ad according to interval settings
+        AdManager.getInstance().showInterstitialAd(FolderSongsActivity.this, null);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (songAdapter != null) {
+            songAdapter.notifyDataSetChanged();
+        }
+        if (miniPlayerHelper != null) {
+            miniPlayerHelper.onResume();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (miniPlayerHelper != null) {
+            miniPlayerHelper.onPause();
+        }
+    }
+}
