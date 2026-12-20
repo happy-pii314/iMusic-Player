@@ -1,17 +1,25 @@
 package com.zorvexa.imusic.activity;
 
+import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.drawable.ColorDrawable;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.Window;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.SeekBar;
@@ -24,6 +32,7 @@ import androidx.core.content.ContextCompat;
 import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.ads.AdManager;
 import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.manager.RemoteConfigManager;
 import com.zorvexa.imusic.model.Song;
 import com.zorvexa.imusic.service.MusicService;
 
@@ -47,7 +56,13 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
     MusicService musicService;
     boolean serviceBound = false;
 
-    Handler handler = new Handler();
+    Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable seekBarRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateSeekBar();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +84,11 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
 
         btnBackPlayer = findViewById(R.id.btnBackPlayer);
         btnPlayerFavorite = findViewById(R.id.btnPlayerFavorite);
+
+        configureModeButtonShadow(btnShuffle);
+        configureModeButtonShadow(btnRepeat);
+        updateShuffleButton();
+        updateRepeatButton();
 
         btnBackPlayer.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -144,7 +164,13 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
             serviceIntent.putExtra("repeat", isRepeat);
 
             // Start music service in foreground
-            ContextCompat.startForegroundService(this, serviceIntent);
+            try {
+                ContextCompat.startForegroundService(this, serviceIntent);
+            } catch (Throwable t) {
+                try {
+                    startService(serviceIntent);
+                } catch (Throwable ignored) {}
+            }
 
             // Connect to music service
             Intent bindIntent = new Intent(this, MusicService.class);
@@ -200,26 +226,7 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         btnShuffle.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!isShuffle) {
-                    AdManager.getInstance().showRewardedAd(PlaySong.this, new Runnable() {
-                        @Override
-                        public void run() {
-                            isShuffle = true;
-                            if (serviceBound && musicService != null) {
-                                musicService.setShuffle(true);
-                            }
-                            updateShuffleButton();
-                            Toast.makeText(PlaySong.this, "Shuffle ON", Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                } else {
-                    isShuffle = false;
-                    if (serviceBound && musicService != null) {
-                        musicService.setShuffle(false);
-                    }
-                    updateShuffleButton();
-                    Toast.makeText(PlaySong.this, "Shuffle OFF", Toast.LENGTH_SHORT).show();
-                }
+                handleModeToggle(true);
             }
         });
 
@@ -227,26 +234,7 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         btnRepeat.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!isRepeat) {
-                    AdManager.getInstance().showRewardedAd(PlaySong.this, new Runnable() {
-                        @Override
-                        public void run() {
-                            isRepeat = true;
-                            if (serviceBound && musicService != null) {
-                                musicService.setRepeat(true);
-                            }
-                            updateRepeatButton();
-                            Toast.makeText(PlaySong.this, "Repeat ON", Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                } else {
-                    isRepeat = false;
-                    if (serviceBound && musicService != null) {
-                        musicService.setRepeat(false);
-                    }
-                    updateRepeatButton();
-                    Toast.makeText(PlaySong.this, "Repeat OFF", Toast.LENGTH_SHORT).show();
-                }
+                handleModeToggle(false);
             }
         });
 
@@ -343,8 +331,9 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
 
         songName.setText(musicService.getSongName());
         songName.setSelected(true); // for marquee
-        seekBar.setMax(musicService.getDuration());
-        totalTime.setText(formatTime(musicService.getDuration()));
+        int duration = Math.max(0, musicService.getDuration());
+        seekBar.setMax(duration);
+        totalTime.setText(formatTime(duration));
 
         String currentPath = musicService.getCurrentSongPath();
         updateAlbumArt(currentPath);
@@ -367,33 +356,178 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
     private void updateAlbumArt(String songPath) {
         if (songImage == null) return;
         if (songPath != null) {
+            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
             try {
-                MediaMetadataRetriever mmr = new MediaMetadataRetriever();
                 mmr.setDataSource(songPath);
                 byte[] artBytes = mmr.getEmbeddedPicture();
-                mmr.release();
                 if (artBytes != null && artBytes.length > 0) {
-                    Bitmap bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length);
+                    BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
+                    boundsOpts.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, boundsOpts);
+
+                    int sampleSize = 1;
+                    while (boundsOpts.outWidth / sampleSize > 512 || boundsOpts.outHeight / sampleSize > 512) {
+                        sampleSize *= 2;
+                    }
+
+                    BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                    decodeOpts.inSampleSize = sampleSize;
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, decodeOpts);
                     if (bitmap != null) {
                         songImage.setImageBitmap(bitmap);
                         return;
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {
+            } finally {
+                try {
+                    mmr.release();
+                } catch (Exception ignored) {}
+            }
         }
         songImage.setImageResource(R.drawable.logo);
     }
 
-    void updateShuffleButton() {
-        if (btnShuffle != null) {
-            btnShuffle.setAlpha(isShuffle ? 1.0f : 0.4f);
+    private void handleModeToggle(final boolean isShuffleMode) {
+        final String modeName = isShuffleMode ? "Shuffle" : "Repeat";
+        boolean currentlyActive = isShuffleMode ? isShuffle : isRepeat;
+
+        if (currentlyActive) {
+            applyModeState(isShuffleMode, false);
+            return;
+        }
+
+        final Runnable activateMode = new Runnable() {
+            @Override
+            public void run() {
+                applyModeState(isShuffleMode, true);
+            }
+        };
+
+        AdManager.getInstance().onModeUnlockRequested(
+                isShuffleMode,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        askRewardAdForMode(modeName, new Runnable() {
+                            @Override
+                            public void run() {
+                                AdManager.getInstance().resetModeUnlockCount(isShuffleMode);
+                                activateMode.run();
+                            }
+                        });
+                    }
+                },
+                activateMode
+        );
+    }
+
+    private void applyModeState(boolean isShuffleMode, boolean enabled) {
+        if (isShuffleMode) {
+            isShuffle = enabled;
+            if (serviceBound && musicService != null) {
+                musicService.setShuffle(enabled);
+            }
+            updateShuffleButton();
+            Toast.makeText(this, enabled ? "Shuffle ON" : "Shuffle OFF", Toast.LENGTH_SHORT).show();
+        } else {
+            isRepeat = enabled;
+            if (serviceBound && musicService != null) {
+                musicService.setRepeat(enabled);
+            }
+            updateRepeatButton();
+            Toast.makeText(this, enabled ? "Repeat ON" : "Repeat OFF", Toast.LENGTH_SHORT).show();
         }
     }
 
-    void updateRepeatButton() {
-        if (btnRepeat != null) {
-            btnRepeat.setAlpha(isRepeat ? 1.0f : 0.4f);
+    private void askRewardAdForMode(final String modeName, final Runnable onUnlocked) {
+        if (!RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
+            onUnlocked.run();
+            return;
         }
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_reward_prompt);
+        dialog.setCancelable(true);
+
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        TextView tvTitle = dialog.findViewById(R.id.tvRewardDialogTitle);
+        TextView tvMessage = dialog.findViewById(R.id.tvRewardDialogMessage);
+        View btnCancel = dialog.findViewById(R.id.btnRewardCancel);
+        View btnWatchAd = dialog.findViewById(R.id.btnRewardWatchAd);
+
+        tvTitle.setText("Unlock " + modeName + " Mode");
+        tvMessage.setText("Watch a short reward ad to activate " + modeName + " mode.");
+
+        btnCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+
+        btnWatchAd.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                AdManager.getInstance().showRewardedAd(PlaySong.this, onUnlocked);
+            }
+        });
+
+        try {
+            dialog.show();
+        } catch (Exception ignored) {}
+    }
+
+    private void configureModeButtonShadow(ImageButton button) {
+        if (button == null) {
+            return;
+        }
+        final int insetPx = (int) (4f * getResources().getDisplayMetrics().density);
+        button.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setOval(
+                        insetPx,
+                        insetPx,
+                        Math.max(insetPx, view.getWidth() - insetPx),
+                        Math.max(insetPx, view.getHeight() - insetPx)
+                );
+            }
+        });
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            button.setOutlineSpotShadowColor(Color.WHITE);
+            button.setOutlineAmbientShadowColor(Color.WHITE);
+        }
+    }
+
+    void updateShuffleButton() {
+        updateModeButtonState(btnShuffle, isShuffle);
+    }
+
+    void updateRepeatButton() {
+        updateModeButtonState(btnRepeat, isRepeat);
+    }
+
+    private void updateModeButtonState(ImageButton button, boolean isActive) {
+        if (button == null) {
+            return;
+        }
+        button.setAlpha(1.0f);
+        button.setBackgroundResource(isActive ? R.drawable.bg_mode_btn_active : R.drawable.bg_mode_btn_clickable);
+        button.setColorFilter(isActive ? Color.WHITE : Color.parseColor("#D0D2E4"));
+        float dp = getResources().getDisplayMetrics().density;
+        button.setElevation((isActive ? 10f : 6f) * dp);
     }
 
     void updateFavoriteButton(boolean isFav) {
@@ -409,20 +543,17 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
     }
 
     void updateSeekBar() {
-        if (!serviceBound || musicService == null) {
+        handler.removeCallbacks(seekBarRunnable);
+        if (!serviceBound || musicService == null || isFinishing() || isDestroyed()) {
             return;
         }
 
-        seekBar.setProgress(musicService.getCurrentPosition());
-        currentTime.setText(formatTime(musicService.getCurrentPosition()));
+        int currentPos = Math.max(0, musicService.getCurrentPosition());
+        seekBar.setProgress(currentPos);
+        currentTime.setText(formatTime(currentPos));
 
         if (musicService.isPlaying()) {
-            handler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    updateSeekBar();
-                }
-            }, 500);
+            handler.postDelayed(seekBarRunnable, 500);
         }
     }
 
@@ -467,7 +598,9 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         handler.removeCallbacksAndMessages(null);
 
         if (serviceBound) {
-            unbindService(serviceConnection);
+            try {
+                unbindService(serviceConnection);
+            } catch (Exception ignored) {}
             serviceBound = false;
         }
 

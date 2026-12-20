@@ -3,15 +3,21 @@
     "duration_ms": 2000
   },
   "ads": {
+    "app_id": "ca-app-pub-7819260441857076~1696847436",
     "app_open_enabled": true,
-    "app_open_unit_id": "ca-app-pub-3940256099942544/9257395921",
-    "native_enabled": true,
+    "app_open_unit_id": "ca-app-pub-7819260441857076/2107959328",
+    "banner_enabled": true,
+    "banner_unit_id": "ca-app-pub-7819260441857076/6725861186",
+    "native_enabled": false,
     "native_unit_id": "ca-app-pub-3940256099942544/2247696110",
     "interstitial_enabled": true,
-    "interstitial_unit_id": "ca-app-pub-3940256099942544/1033173712",
+    "interstitial_unit_id": "ca-app-pub-7819260441857076/8098652603",
     "interstitial_interval_clicks": 1,
     "rewarded_enabled": true,
-    "rewarded_unit_id": "ca-app-pub-3940256099942544/5224354917"
+    "rewarded_unit_id": "ca-app-pub-7819260441857076/5392084860",
+    "rewarded_song_select_count": 3,
+    "rewarded_shuffle_count": 0,
+    "rewarded_repeat_count": 0
   },
   "onboarding": {
     "enabled": true,

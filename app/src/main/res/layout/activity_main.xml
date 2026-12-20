@@ -312,6 +312,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- Music Fetch Shimmer Loading State -->
+    <include
+        android:id="@+id/musicFetchShimmer"
+        layout="@layout/layout_music_fetch_shimmer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/tabLayout"
+        app:layout_constraintBottom_toTopOf="@id/miniPlayerLayout"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <!-- Mini Player Bar -->
     <include
         android:id="@+id/miniPlayerLayout"

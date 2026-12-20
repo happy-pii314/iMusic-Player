@@ -8,6 +8,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -49,6 +51,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -70,12 +74,17 @@ public class MainActivity extends AppCompatActivity {
     private TextView tabFolders;
     private TextView tabAllSongs;
     private View tabLayout;
+    private View musicFetchShimmer;
 
     // Search views
     private EditText etLocalSearch;
     private ImageButton btnClearLocalSearch;
 
     private boolean isFolderTabActive = true;
+    private boolean isFetchingMusic = false;
+
+    private final ExecutorService musicLoadExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final ArrayList<MusicFolder> folderList = new ArrayList<>();
     private final ArrayList<Song> allSongObjects = new ArrayList<>();
@@ -107,6 +116,7 @@ public class MainActivity extends AppCompatActivity {
         tabFolders = findViewById(R.id.tabFolders);
         tabAllSongs = findViewById(R.id.tabAllSongs);
         tabLayout = findViewById(R.id.tabLayout);
+        musicFetchShimmer = findViewById(R.id.musicFetchShimmer);
 
         etLocalSearch = findViewById(R.id.etLocalSearch);
         btnClearLocalSearch = findViewById(R.id.btnClearLocalSearch);
@@ -236,6 +246,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void filterLocalSongs(String query) {
+        if (isFetchingMusic) {
+            return;
+        }
         searchSongObjects.clear();
         searchSongPaths.clear();
 
@@ -272,6 +285,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void clearSearch() {
+        if (isFetchingMusic) {
+            return;
+        }
         searchSongObjects.clear();
         searchSongPaths.clear();
         searchListView.setVisibility(View.GONE);
@@ -297,7 +313,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        AdManager.getInstance().showRewardedAd(MainActivity.this, new Runnable() {
+        AdManager.getInstance().onManualSongSelected(MainActivity.this, new Runnable() {
             @Override
             public void run() {
                 Intent intent = new Intent(MainActivity.this, PlaySong.class);
@@ -326,6 +342,10 @@ public class MainActivity extends AppCompatActivity {
         tabAllSongs.setBackgroundColor(0x00000000);
         tabAllSongs.setTextColor(0xFFB0B0C0);
 
+        if (isFetchingMusic) {
+            return;
+        }
+
         folderListView.setVisibility(View.VISIBLE);
         listview.setVisibility(View.GONE);
 
@@ -339,6 +359,10 @@ public class MainActivity extends AppCompatActivity {
 
         tabFolders.setBackgroundColor(0x00000000);
         tabFolders.setTextColor(0xFFB0B0C0);
+
+        if (isFetchingMusic) {
+            return;
+        }
 
         listview.setVisibility(View.VISIBLE);
         folderListView.setVisibility(View.GONE);
@@ -399,78 +423,15 @@ public class MainActivity extends AppCompatActivity {
                 .withListener(new PermissionListener() {
                     @Override
                     public void onPermissionGranted(PermissionGrantedResponse response) {
-                        loadAllMusicFiles();
-                        updateFavoritesButton();
-
-                        if (folderList.isEmpty()) {
-                            emptySongsView.setVisibility(View.VISIBLE);
-                            folderListView.setVisibility(View.GONE);
-                            listview.setVisibility(View.GONE);
-                            tvSongCount.setText("0 songs found");
-                        } else {
-                            emptySongsView.setVisibility(View.GONE);
-
-                            // Setup Folders Adapter
-                            folderAdapter = new FolderAdapter(MainActivity.this, folderList);
-                            folderListView.setAdapter(folderAdapter);
-
-                            // Clicking a folder opens FolderSongsActivity
-                            folderListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-                                @Override
-                                public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                                    MusicFolder selectedFolder = folderList.get(position);
-                                    Intent intent = new Intent(MainActivity.this, FolderSongsActivity.class);
-                                    intent.putExtra("folder_name", selectedFolder.getName());
-                                    intent.putExtra("folder_path", selectedFolder.getPath());
-                                    intent.putExtra("folder_songs", selectedFolder.getSongs());
-                                    startActivity(intent);
-                                }
-                            });
-
-                            // Setup All Songs Adapter with direct click listener
-                            allSongsAdapter = new SongAdapter(
-                                    MainActivity.this,
-                                    allSongObjects,
-                                    new SongAdapter.OnFavoriteClickListener() {
-                                        @Override
-                                        public void onFavoriteClick(Song song, int position) {
-                                            boolean isFav = FavoritesManager.getInstance(MainActivity.this).toggleFavorite(song);
-                                            song.setFavorite(isFav);
-                                            allSongsAdapter.notifyDataSetChanged();
-                                            if (searchSongsAdapter != null) {
-                                                searchSongsAdapter.notifyDataSetChanged();
-                                            }
-                                            updateFavoritesButton();
-                                            Toast.makeText(
-                                                    MainActivity.this,
-                                                    isFav ? "Added to Favorites ❤️" : "Removed from Favorites",
-                                                    Toast.LENGTH_SHORT
-                                            ).show();
-                                        }
-                                    },
-                                    new SongAdapter.OnSongClickListener() {
-                                        @Override
-                                        public void onSongClick(Song song, int position) {
-                                            playSongAtPosition(position);
-                                        }
-                                    }
-                            );
-                            listview.setAdapter(allSongsAdapter);
-
-                            listview.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-                                @Override
-                                public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                                    playSongAtPosition(position);
-                                }
-                            });
-
-                            // Default to Folders tab
-                            selectFolderTab();
-                        }
+                        fetchMusicWithShimmer();
                     }
 
                     @Override
                     public void onPermissionDenied(PermissionDeniedResponse response) {
+                        isFetchingMusic = false;
+                        if (musicFetchShimmer != null) {
+                            musicFetchShimmer.setVisibility(View.GONE);
+                        }
                         emptySongsView.setVisibility(View.VISIBLE);
                         folderListView.setVisibility(View.GONE);
                         listview.setVisibility(View.GONE);
@@ -490,13 +451,14 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * Immediately opens the PlaySong player screen and begins playback.
+     * Shows a Rewarded Ad after 3 manual song selections.
      */
     private void playSongAtPosition(final int position) {
         if (position < 0 || position >= allSongPaths.size()) {
             return;
         }
 
-        AdManager.getInstance().showRewardedAd(MainActivity.this, new Runnable() {
+        AdManager.getInstance().onManualSongSelected(MainActivity.this, new Runnable() {
             @Override
             public void run() {
                 Intent intent = new Intent(MainActivity.this, PlaySong.class);
@@ -508,13 +470,142 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
+     * Displays the music fetch Shimmer skeleton while scanning audio files asynchronously.
+     */
+    private void fetchMusicWithShimmer() {
+        isFetchingMusic = true;
+        final long startTime = System.currentTimeMillis();
+
+        if (musicFetchShimmer != null) {
+            musicFetchShimmer.setVisibility(View.VISIBLE);
+        }
+        emptySongsView.setVisibility(View.GONE);
+        folderListView.setVisibility(View.GONE);
+        listview.setVisibility(View.GONE);
+        tvSongCount.setText("Loading music...");
+
+        musicLoadExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final ArrayList<MusicFolder> loadedFolders = new ArrayList<>();
+                final ArrayList<Song> loadedSongs = new ArrayList<>();
+                final ArrayList<String> loadedPaths = new ArrayList<>();
+                scanMusicFiles(loadedFolders, loadedSongs, loadedPaths);
+
+                long elapsed = System.currentTimeMillis() - startTime;
+                long delayMs = Math.max(0L, 550L - elapsed);
+
+                mainHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        applyLoadedMusicFiles(loadedFolders, loadedSongs, loadedPaths);
+                    }
+                }, delayMs);
+            }
+        });
+    }
+
+    private void applyLoadedMusicFiles(
+            ArrayList<MusicFolder> loadedFolders,
+            ArrayList<Song> loadedSongs,
+            ArrayList<String> loadedPaths) {
+        isFetchingMusic = false;
+        if (musicFetchShimmer != null) {
+            musicFetchShimmer.setVisibility(View.GONE);
+        }
+
+        folderList.clear();
+        folderList.addAll(loadedFolders);
+        allSongObjects.clear();
+        allSongObjects.addAll(loadedSongs);
+        allSongPaths.clear();
+        allSongPaths.addAll(loadedPaths);
+
+        updateFavoritesButton();
+
+        if (folderList.isEmpty()) {
+            emptySongsView.setVisibility(View.VISIBLE);
+            folderListView.setVisibility(View.GONE);
+            listview.setVisibility(View.GONE);
+            tvSongCount.setText("0 songs found");
+        } else {
+            emptySongsView.setVisibility(View.GONE);
+
+            // Setup Folders Adapter
+            folderAdapter = new FolderAdapter(MainActivity.this, folderList);
+            folderListView.setAdapter(folderAdapter);
+
+            // Clicking a folder opens FolderSongsActivity
+            folderListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+                @Override
+                public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                    MusicFolder selectedFolder = folderList.get(position);
+                    Intent intent = new Intent(MainActivity.this, FolderSongsActivity.class);
+                    intent.putExtra("folder_name", selectedFolder.getName());
+                    intent.putExtra("folder_path", selectedFolder.getPath());
+                    intent.putExtra("folder_songs", selectedFolder.getSongs());
+                    startActivity(intent);
+                }
+            });
+
+            // Setup All Songs Adapter with direct click listener
+            allSongsAdapter = new SongAdapter(
+                    MainActivity.this,
+                    allSongObjects,
+                    new SongAdapter.OnFavoriteClickListener() {
+                        @Override
+                        public void onFavoriteClick(Song song, int position) {
+                            boolean isFav = FavoritesManager.getInstance(MainActivity.this).toggleFavorite(song);
+                            song.setFavorite(isFav);
+                            allSongsAdapter.notifyDataSetChanged();
+                            if (searchSongsAdapter != null) {
+                                searchSongsAdapter.notifyDataSetChanged();
+                            }
+                            updateFavoritesButton();
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    isFav ? "Added to Favorites ❤️" : "Removed from Favorites",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        }
+                    },
+                    new SongAdapter.OnSongClickListener() {
+                        @Override
+                        public void onSongClick(Song song, int position) {
+                            playSongAtPosition(position);
+                        }
+                    }
+            );
+            listview.setAdapter(allSongsAdapter);
+
+            listview.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+                @Override
+                public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                    playSongAtPosition(position);
+                }
+            });
+
+            String activeQuery = etLocalSearch != null ? etLocalSearch.getText().toString().trim() : "";
+            if (!activeQuery.isEmpty()) {
+                filterLocalSongs(activeQuery);
+            } else if (isFolderTabActive) {
+                selectFolderTab();
+            } else {
+                selectAllSongsTab();
+            }
+        }
+    }
+
+    /**
      * Loads all audio files and groups them by their storage folder.
      */
-    private void loadAllMusicFiles() {
-        folderList.clear();
-        allSongObjects.clear();
-        allSongPaths.clear();
-
+    private void scanMusicFiles(
+            ArrayList<MusicFolder> outFolders,
+            ArrayList<Song> outSongs,
+            ArrayList<String> outPaths) {
         Map<String, MusicFolder> folderMap = new LinkedHashMap<>();
 
         String[] projection = {
@@ -562,8 +653,8 @@ public class MainActivity extends AppCompatActivity {
                     boolean isFav = favManager.isFavorite(path);
                     Song song = new Song(songName, path, folderName, folderPath, artist, duration, isFav);
 
-                    allSongObjects.add(song);
-                    allSongPaths.add(path);
+                    outSongs.add(song);
+                    outPaths.add(path);
 
                     // Group into folder
                     MusicFolder folder = folderMap.get(folderPath);
@@ -578,7 +669,7 @@ public class MainActivity extends AppCompatActivity {
             cursor.close();
         }
 
-        folderList.addAll(folderMap.values());
+        outFolders.addAll(folderMap.values());
     }
 
     private boolean isSupportedAudioFile(String displayName, String path) {
@@ -604,6 +695,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        AdManager.getInstance().destroyNativeAd();
+        mainHandler.removeCallbacksAndMessages(null);
+        musicLoadExecutor.shutdownNow();
+        AdManager.getInstance().destroyNativeAd(nativeAdContainer);
     }
 }

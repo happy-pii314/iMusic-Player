@@ -77,30 +77,36 @@ public class AppOpenManager implements Application.ActivityLifecycleCallbacks, D
         AdRequest request = new AdRequest.Builder().build();
         String adUnitId = RemoteConfigManager.getInstance().getAppOpenAdUnitId(myApplication);
 
-        AppOpenAd.load(
-                myApplication,
-                adUnitId,
-                request,
-                new AppOpenAd.AppOpenAdLoadCallback() {
-                    @Override
-                    public void onAdLoaded(@NonNull AppOpenAd ad) {
-                        Log.d(TAG, "App Open Ad loaded successfully.");
-                        appOpenAd = ad;
-                        isLoadingAd = false;
-                        loadTime = (new Date()).getTime();
-                        if (onAdLoadedCallback != null) {
-                            onAdLoadedCallback.run();
+        try {
+            AppOpenAd.load(
+                    myApplication,
+                    adUnitId,
+                    request,
+                    new AppOpenAd.AppOpenAdLoadCallback() {
+                        @Override
+                        public void onAdLoaded(@NonNull AppOpenAd ad) {
+                            Log.d(TAG, "App Open Ad loaded successfully.");
+                            appOpenAd = ad;
+                            isLoadingAd = false;
+                            loadTime = (new Date()).getTime();
+                            if (onAdLoadedCallback != null) {
+                                onAdLoadedCallback.run();
+                            }
+                        }
+
+                        @Override
+                        public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                            Log.e(TAG, "Failed to load App Open Ad: " + loadAdError.getMessage());
+                            isLoadingAd = false;
+                            appOpenAd = null;
                         }
                     }
-
-                    @Override
-                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                        Log.e(TAG, "Failed to load App Open Ad: " + loadAdError.getMessage());
-                        isLoadingAd = false;
-                        appOpenAd = null;
-                    }
-                }
-        );
+            );
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception loading App Open Ad: " + t.getMessage());
+            isLoadingAd = false;
+            appOpenAd = null;
+        }
     }
 
     /**
@@ -137,10 +143,12 @@ public class AppOpenManager implements Application.ActivityLifecycleCallbacks, D
             return;
         }
 
-        if (!isAdAvailable()) {
-            Log.d(TAG, "Ad not available, invoking completion listener.");
+        if (!isAdAvailable() || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            Log.d(TAG, "Ad not available or activity invalid, invoking completion listener.");
             onShowAdCompleteListener.onShowAdComplete();
-            fetchAd();
+            if (activity != null) {
+                fetchAd();
+            }
             return;
         }
 
@@ -172,14 +180,24 @@ public class AppOpenManager implements Application.ActivityLifecycleCallbacks, D
                 }
         );
 
-        isShowingAd = true;
-        appOpenAd.show(activity);
+        try {
+            isShowingAd = true;
+            appOpenAd.show(activity);
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception showing App Open Ad: " + t.getMessage());
+            appOpenAd = null;
+            isShowingAd = false;
+            onShowAdCompleteListener.onShowAdComplete();
+        }
     }
 
     // Lifecycle observer method: triggers when app returns to foreground from background
     @Override
     public void onStart(@NonNull LifecycleOwner owner) {
-        if (currentActivity != null && !(currentActivity instanceof SplashActivity)) {
+        if (currentActivity != null
+                && !currentActivity.isFinishing()
+                && !currentActivity.isDestroyed()
+                && !(currentActivity instanceof SplashActivity)) {
             if (RemoteConfigManager.getInstance().isAppOpenAdEnabled()) {
                 showAdIfAvailable(currentActivity, new OnShowAdCompleteListener() {
                     @Override

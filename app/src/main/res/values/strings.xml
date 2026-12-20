@@ -4,10 +4,11 @@
     <string name="ad_attribution">Ad</string>
     <string name="ad_loading">Loading ad...</string>
 
-    <!-- Google AdMob Official Test IDs (Replace with your live AdMob IDs for production) -->
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
-    <string name="app_open_ad_unit_id">ca-app-pub-3940256099942544/9257395921</string>
+    <!-- Google AdMob Production IDs (Remotely overridable via Firebase Remote Config app_config) -->
+    <string name="admob_app_id">ca-app-pub-7819260441857076~1696847436</string>
+    <string name="app_open_ad_unit_id">ca-app-pub-7819260441857076/2107959328</string>
+    <string name="banner_ad_unit_id">ca-app-pub-7819260441857076/6725861186</string>
     <string name="native_ad_unit_id">ca-app-pub-3940256099942544/2247696110</string>
-    <string name="interstitial_ad_unit_id">ca-app-pub-3940256099942544/1033173712</string>
-    <string name="rewarded_ad_unit_id">ca-app-pub-3940256099942544/5224354917</string>
+    <string name="interstitial_ad_unit_id">ca-app-pub-7819260441857076/8098652603</string>
+    <string name="rewarded_ad_unit_id">ca-app-pub-7819260441857076/5392084860</string>
 </resources>

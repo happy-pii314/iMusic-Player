@@ -128,7 +128,7 @@ public class FolderSongsActivity extends AppCompatActivity {
             paths.add(s.getPath());
         }
 
-        AdManager.getInstance().showRewardedAd(FolderSongsActivity.this, new Runnable() {
+        AdManager.getInstance().onManualSongSelected(FolderSongsActivity.this, new Runnable() {
             @Override
             public void run() {
                 Intent playerIntent = new Intent(FolderSongsActivity.this, PlaySong.class);
@@ -157,5 +157,11 @@ public class FolderSongsActivity extends AppCompatActivity {
         if (miniPlayerHelper != null) {
             miniPlayerHelper.onPause();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        AdManager.getInstance().destroyNativeAd(nativeAdContainerFolder);
     }
 }

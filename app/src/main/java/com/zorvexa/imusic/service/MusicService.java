@@ -16,6 +16,7 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -159,51 +160,75 @@ public class MusicService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null) {
-            String action = intent.getAction();
-
-            if (ACTION_PREV.equals(action)) {
-                prevSong();
-                return START_STICKY;
-            } else if (ACTION_PLAY_PAUSE.equals(action)) {
-                if (isPlaying()) {
-                    pauseSong();
-                } else {
-                    resumeSong();
-                }
-                return START_STICKY;
-            } else if (ACTION_NEXT.equals(action)) {
-                nextSong();
-                return START_STICKY;
-            } else if (ACTION_TOGGLE_FAVORITE.equals(action)) {
-                toggleCurrentFavorite();
-                return START_STICKY;
-            } else if (ACTION_STOP.equals(action)) {
-                if (!isPlaying()) {
-                    stopForeground(true);
-                    stopSelf();
-                }
-                return START_NOT_STICKY;
-            }
-
-            externalUri = intent.getParcelableExtra("externalUri");
-            if (externalUri != null) {
-                startMusic();
-                return START_STICKY;
-            }
-
-            ArrayList<String> newSongs = intent.getStringArrayListExtra("songs");
-            if (newSongs != null && !newSongs.isEmpty()) {
-                songs = newSongs;
-                position = intent.getIntExtra("position", 0);
-                isShuffle = intent.getBooleanExtra("shuffle", false);
-                isRepeat = intent.getBooleanExtra("repeat", false);
-
-                startMusic();
-            }
+        if (intent == null) {
+            stopPlaybackAndRemoveNotification();
+            return START_NOT_STICKY;
         }
 
-        return START_STICKY;
+        String action = intent.getAction();
+
+        if (ACTION_PREV.equals(action)) {
+            if (!hasActiveSong()) {
+                stopPlaybackAndRemoveNotification();
+            } else {
+                prevSong();
+            }
+            return START_NOT_STICKY;
+        } else if (ACTION_PLAY_PAUSE.equals(action)) {
+            if (!hasActiveSong()) {
+                stopPlaybackAndRemoveNotification();
+            } else if (isPlaying()) {
+                pauseSong();
+            } else {
+                resumeSong();
+            }
+            return START_NOT_STICKY;
+        } else if (ACTION_NEXT.equals(action)) {
+            if (!hasActiveSong()) {
+                stopPlaybackAndRemoveNotification();
+            } else {
+                nextSong();
+            }
+            return START_NOT_STICKY;
+        } else if (ACTION_TOGGLE_FAVORITE.equals(action)) {
+            if (!hasActiveSong()) {
+                stopPlaybackAndRemoveNotification();
+            } else {
+                toggleCurrentFavorite();
+            }
+            return START_NOT_STICKY;
+        } else if (ACTION_STOP.equals(action)) {
+            if (!isPlaying()) {
+                stopPlaybackAndRemoveNotification();
+            }
+            return START_NOT_STICKY;
+        }
+
+        externalUri = intent.getParcelableExtra("externalUri");
+        if (externalUri != null) {
+            startMusic();
+            return START_NOT_STICKY;
+        }
+
+        ArrayList<String> newSongs = intent.getStringArrayListExtra("songs");
+        if (newSongs != null && !newSongs.isEmpty()) {
+            songs = newSongs;
+            position = intent.getIntExtra("position", 0);
+            isShuffle = intent.getBooleanExtra("shuffle", false);
+            isRepeat = intent.getBooleanExtra("repeat", false);
+
+            startMusic();
+        } else if (!hasActiveSong()) {
+            stopPlaybackAndRemoveNotification();
+        }
+
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        stopPlaybackAndRemoveNotification();
+        super.onTaskRemoved(rootIntent);
     }
 
     // Start music and foreground notification
@@ -236,26 +261,52 @@ public class MusicService extends Service {
             mediaPlayer = null;
         }
 
-        if (externalUri != null) {
-            mediaPlayer = MediaPlayer.create(this, externalUri);
-        } else {
-            if (songs == null || songs.isEmpty()) {
-                return;
-            }
+        try {
+            if (externalUri != null) {
+                mediaPlayer = MediaPlayer.create(this, externalUri);
+            } else {
+                if (songs == null || songs.isEmpty()) {
+                    return;
+                }
 
-            if (position < 0 || position >= songs.size()) {
-                position = 0;
-            }
+                if (position < 0 || position >= songs.size()) {
+                    position = 0;
+                }
 
-            File song = new File(songs.get(position));
-            mediaPlayer = MediaPlayer.create(this, Uri.fromFile(song));
+                File song = new File(songs.get(position));
+                mediaPlayer = MediaPlayer.create(this, Uri.fromFile(song));
+            }
+        } catch (Throwable ignored) {
+            mediaPlayer = null;
         }
 
         if (mediaPlayer == null) {
+            notifyStateChanged();
             return;
         }
 
-        mediaPlayer.start();
+        try {
+            mediaPlayer.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
+        } catch (Throwable ignored) {}
+
+        mediaPlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+            @Override
+            public boolean onError(MediaPlayer mp, int what, int extra) {
+                try {
+                    mp.reset();
+                } catch (Exception ignored) {}
+                notifyStateChanged();
+                updateNotification();
+                return true;
+            }
+        });
+
+        try {
+            mediaPlayer.start();
+        } catch (Exception e) {
+            notifyStateChanged();
+            return;
+        }
 
         extractAndSetMetadata();
         updateMediaSessionPlaybackState();
@@ -357,10 +408,12 @@ public class MusicService extends Service {
 
     // Seek song
     public void seekTo(int progress) {
-        if (mediaPlayer != null) {
-            mediaPlayer.seekTo(progress);
-            updateMediaSessionPlaybackState();
-        }
+        try {
+            if (mediaPlayer != null) {
+                mediaPlayer.seekTo(progress);
+                updateMediaSessionPlaybackState();
+            }
+        } catch (Exception ignored) {}
     }
 
     // Shuffle
@@ -533,9 +586,9 @@ public class MusicService extends Service {
 
             byte[] artBytes = retriever.getEmbeddedPicture();
             if (artBytes != null && artBytes.length > 0) {
-                albumArt = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length);
+                albumArt = decodeSampledBitmap(artBytes, 256);
             }
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
         } finally {
             try {
                 retriever.release();
@@ -543,7 +596,11 @@ public class MusicService extends Service {
         }
 
         if (albumArt == null) {
-            albumArt = BitmapFactory.decodeResource(getResources(), R.drawable.music_icon);
+            try {
+                BitmapFactory.Options fallbackOpts = new BitmapFactory.Options();
+                fallbackOpts.inSampleSize = 2;
+                albumArt = BitmapFactory.decodeResource(getResources(), R.drawable.music_icon, fallbackOpts);
+            } catch (Throwable ignored) {}
         }
 
         currentTitle = title;
@@ -710,11 +767,40 @@ public class MusicService extends Service {
         }
     }
 
-    @Override
-    public void onDestroy() {
+    private Bitmap decodeSampledBitmap(byte[] data, int maxSizePx) {
+        try {
+            BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
+            boundsOpts.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, boundsOpts);
+
+            int sampleSize = 1;
+            int width = boundsOpts.outWidth;
+            int height = boundsOpts.outHeight;
+            while (width / sampleSize > maxSizePx || height / sampleSize > maxSizePx) {
+                sampleSize *= 2;
+            }
+
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = sampleSize;
+            return BitmapFactory.decodeByteArray(data, 0, data.length, decodeOpts);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private void stopPlaybackAndRemoveNotification() {
+        releaseResources();
+        stopSelf();
+    }
+
+    private void releaseResources() {
         if (mediaPlayer != null) {
             try {
-                mediaPlayer.stop();
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.stop();
+                }
+            } catch (Exception ignored) {}
+            try {
                 mediaPlayer.release();
             } catch (Exception ignored) {}
             mediaPlayer = null;
@@ -728,17 +814,29 @@ public class MusicService extends Service {
             mediaSession = null;
         }
 
-        stopForeground(true);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+        } catch (Exception ignored) {}
 
-        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (manager != null) {
-            manager.cancel(NOTIFICATION_ID);
-        }
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.cancel(NOTIFICATION_ID);
+            }
+        } catch (Exception ignored) {}
 
         if (instance == this) {
             instance = null;
         }
+    }
 
+    @Override
+    public void onDestroy() {
+        releaseResources();
         super.onDestroy();
     }
 

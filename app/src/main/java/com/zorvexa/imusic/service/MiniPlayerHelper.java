@@ -108,7 +108,7 @@ public class MiniPlayerHelper implements MusicService.PlaybackStateListener {
     }
 
     public void updateUI() {
-        if (activity == null || activity.isFinishing()) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
         activity.runOnUiThread(new Runnable() {
             @Override
@@ -149,19 +149,34 @@ public class MiniPlayerHelper implements MusicService.PlaybackStateListener {
     private void updateAlbumArt(String songPath) {
         if (miniSongIcon == null) return;
         if (songPath != null) {
+            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
             try {
-                MediaMetadataRetriever mmr = new MediaMetadataRetriever();
                 mmr.setDataSource(songPath);
                 byte[] artBytes = mmr.getEmbeddedPicture();
-                mmr.release();
                 if (artBytes != null && artBytes.length > 0) {
-                    Bitmap bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length);
+                    BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
+                    boundsOpts.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, boundsOpts);
+
+                    int sampleSize = 1;
+                    while (boundsOpts.outWidth / sampleSize > 192 || boundsOpts.outHeight / sampleSize > 192) {
+                        sampleSize *= 2;
+                    }
+
+                    BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                    decodeOpts.inSampleSize = sampleSize;
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, decodeOpts);
                     if (bitmap != null) {
                         miniSongIcon.setImageBitmap(bitmap);
                         return;
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {
+            } finally {
+                try {
+                    mmr.release();
+                } catch (Exception ignored) {}
+            }
         }
         miniSongIcon.setImageResource(R.drawable.logo);
     }

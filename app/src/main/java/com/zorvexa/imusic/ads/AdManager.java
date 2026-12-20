@@ -1,12 +1,22 @@
 package com.zorvexa.imusic.ads;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.DisplayMetrics;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -20,6 +30,8 @@ import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdLoader;
 import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.OnUserEarnedRewardListener;
@@ -39,6 +51,7 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 public class AdManager {
 
     private static final String TAG = "AdManager";
+    private static final long REWARDED_AD_LOAD_TIMEOUT_MS = 5000L;
     private static AdManager instance;
 
     private InterstitialAd interstitialAd;
@@ -47,6 +60,11 @@ public class AdManager {
 
     private RewardedAd rewardedAd;
     private boolean isRewardedLoading = false;
+    private int manualSongSelectCount = 0;
+    private int shuffleUnlockCount = 0;
+    private int repeatUnlockCount = 0;
+    private Runnable pendingRewardedLoadCallback;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private AdManager() {}
 
@@ -75,29 +93,35 @@ public class AdManager {
         }
 
         isInterstitialLoading = true;
-        AdRequest adRequest = new AdRequest.Builder().build();
-        String adUnitId = RemoteConfigManager.getInstance().getInterstitialAdUnitId(context);
+        try {
+            AdRequest adRequest = new AdRequest.Builder().build();
+            String adUnitId = RemoteConfigManager.getInstance().getInterstitialAdUnitId(context);
 
-        InterstitialAd.load(
-                context.getApplicationContext(),
-                adUnitId,
-                adRequest,
-                new InterstitialAdLoadCallback() {
-                    @Override
-                    public void onAdLoaded(@NonNull InterstitialAd ad) {
-                        Log.d(TAG, "Interstitial Ad loaded successfully.");
-                        interstitialAd = ad;
-                        isInterstitialLoading = false;
-                    }
+            InterstitialAd.load(
+                    context.getApplicationContext(),
+                    adUnitId,
+                    adRequest,
+                    new InterstitialAdLoadCallback() {
+                        @Override
+                        public void onAdLoaded(@NonNull InterstitialAd ad) {
+                            Log.d(TAG, "Interstitial Ad loaded successfully.");
+                            interstitialAd = ad;
+                            isInterstitialLoading = false;
+                        }
 
-                    @Override
-                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                        Log.e(TAG, "Failed to load Interstitial Ad: " + loadAdError.getMessage());
-                        interstitialAd = null;
-                        isInterstitialLoading = false;
+                        @Override
+                        public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                            Log.e(TAG, "Failed to load Interstitial Ad: " + loadAdError.getMessage());
+                            interstitialAd = null;
+                            isInterstitialLoading = false;
+                        }
                     }
-                }
-        );
+            );
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception loading Interstitial Ad: " + t.getMessage());
+            interstitialAd = null;
+            isInterstitialLoading = false;
+        }
     }
 
     /**
@@ -134,7 +158,7 @@ public class AdManager {
             }
         }
 
-        if (interstitialAd != null && activity != null && !activity.isFinishing()) {
+        if (interstitialAd != null && activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
             final boolean[] callbackInvoked = {false};
             final Runnable safeCallback = new Runnable() {
                 @Override
@@ -172,7 +196,13 @@ public class AdManager {
                 }
             });
 
-            interstitialAd.show(activity);
+            try {
+                interstitialAd.show(activity);
+            } catch (Throwable t) {
+                Log.e(TAG, "Exception showing Interstitial Ad: " + t.getMessage());
+                interstitialAd = null;
+                safeCallback.run();
+            }
         } else {
             Log.d(TAG, "Interstitial Ad not ready, proceeding immediately.");
             if (activity != null) {
@@ -185,32 +215,38 @@ public class AdManager {
     }
 
     // ==========================================
-    // SMALL NATIVE ADS
+    // BOTTOM BANNER & SMALL NATIVE ADS
     // ==========================================
 
     /**
-     * Loads a Small Native Ad and renders it into the specified container ViewGroup.
-     * Displays a placeholder card immediately while fetching over network.
+     * Loads the bottom ad slot controlled by Firebase Remote Config:
+     * uses Banner Ad if `banner_enabled` is true, or Small Native Ad if `native_enabled` is true.
+     * Displays the Shimmer loading placeholder while fetching over network.
      */
     public void loadSmallNativeAd(final Activity activity, final ViewGroup adContainer) {
+        loadBottomAd(activity, adContainer);
+    }
+
+    public void loadBottomAd(final Activity activity, final ViewGroup adContainer) {
         if (activity == null || adContainer == null) {
             return;
         }
 
-        if (!RemoteConfigManager.getInstance().isNativeAdEnabled()) {
-            Log.d(TAG, "Native Ad is disabled by Remote Config.");
+        RemoteConfigManager rc = RemoteConfigManager.getInstance();
+        if (rc.isBannerAdEnabled()) {
+            loadBannerAd(activity, adContainer);
+            return;
+        }
+
+        if (!rc.isNativeAdEnabled()) {
+            Log.d(TAG, "Both Banner and Native Ads are disabled by Remote Config.");
             adContainer.setVisibility(View.GONE);
             return;
         }
 
-        // Show container and display placeholder immediately
-        adContainer.setVisibility(View.VISIBLE);
-        if (adContainer.getChildCount() == 0) {
-            View placeholder = LayoutInflater.from(activity).inflate(R.layout.layout_small_native_ad_placeholder, adContainer, false);
-            adContainer.addView(placeholder);
-        }
+        showShimmerAdPlaceholder(activity, adContainer);
 
-        String adUnitId = RemoteConfigManager.getInstance().getNativeAdUnitId(activity);
+        String adUnitId = rc.getNativeAdUnitId(activity);
 
         AdLoader adLoader = new AdLoader.Builder(activity, adUnitId)
                 .forNativeAd(new NativeAd.OnNativeAdLoadedListener() {
@@ -221,10 +257,7 @@ public class AdManager {
                             return;
                         }
 
-                        // Destroy previous ad if attached to this container
-                        if (adContainer.getTag() instanceof NativeAd) {
-                            ((NativeAd) adContainer.getTag()).destroy();
-                        }
+                        destroyNativeAd(adContainer);
                         adContainer.setTag(nativeAd);
 
                         populateSmallNativeAdView(activity, nativeAd, adContainer);
@@ -234,8 +267,7 @@ public class AdManager {
                     @Override
                     public void onAdFailedToLoad(@NonNull LoadAdError adError) {
                         Log.w(TAG, "Small Native Ad failed to load: code=" + adError.getCode() + ", message=" + adError.getMessage());
-                        // Only hide container if no ad was previously loaded
-                        if (!(adContainer.getTag() instanceof NativeAd)) {
+                        if (adContainer.getTag() == null) {
                             adContainer.setVisibility(View.GONE);
                         }
                     }
@@ -243,7 +275,75 @@ public class AdManager {
                 .withNativeAdOptions(new NativeAdOptions.Builder().build())
                 .build();
 
-        adLoader.loadAd(new AdRequest.Builder().build());
+        try {
+            adLoader.loadAd(new AdRequest.Builder().build());
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception loading Native Ad: " + t.getMessage());
+            if (adContainer.getTag() == null) {
+                adContainer.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void loadBannerAd(final Activity activity, final ViewGroup adContainer) {
+        showShimmerAdPlaceholder(activity, adContainer);
+
+        String adUnitId = RemoteConfigManager.getInstance().getBannerAdUnitId(activity);
+
+        DisplayMetrics outMetrics = activity.getResources().getDisplayMetrics();
+        int widthPixels = adContainer.getWidth() > 0 ? adContainer.getWidth() : outMetrics.widthPixels;
+        int adWidthDp = Math.max(320, (int) (widthPixels / outMetrics.density));
+        AdSize adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, adWidthDp);
+
+        final AdView adView = new AdView(activity);
+        adView.setAdUnitId(adUnitId);
+        adView.setAdSize(adSize);
+        adView.setAdListener(new AdListener() {
+            @Override
+            public void onAdLoaded() {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    adView.destroy();
+                    return;
+                }
+                destroyNativeAd(adContainer);
+                adContainer.setTag(adView);
+                adContainer.removeAllViews();
+
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                params.gravity = Gravity.CENTER;
+                adContainer.addView(adView, params);
+                adContainer.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                Log.w(TAG, "Banner Ad failed to load: code=" + loadAdError.getCode() + ", message=" + loadAdError.getMessage());
+                adView.destroy();
+                if (adContainer.getTag() == null) {
+                    adContainer.setVisibility(View.GONE);
+                }
+            }
+        });
+
+        try {
+            adView.loadAd(new AdRequest.Builder().build());
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception loading Banner Ad: " + t.getMessage());
+            if (adContainer.getTag() == null) {
+                adContainer.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void showShimmerAdPlaceholder(Activity activity, ViewGroup adContainer) {
+        adContainer.setVisibility(View.VISIBLE);
+        if (adContainer.getChildCount() == 0) {
+            View placeholder = LayoutInflater.from(activity).inflate(R.layout.layout_small_native_ad_placeholder, adContainer, false);
+            adContainer.addView(placeholder);
+        }
     }
 
     private void populateSmallNativeAdView(Activity activity, NativeAd nativeAd, ViewGroup adContainer) {
@@ -316,8 +416,15 @@ public class AdManager {
      * Clean up references when container is destroyed.
      */
     public void destroyNativeAd(ViewGroup container) {
-        if (container != null && container.getTag() instanceof NativeAd) {
-            ((NativeAd) container.getTag()).destroy();
+        if (container == null) {
+            return;
+        }
+        Object tag = container.getTag();
+        if (tag instanceof NativeAd) {
+            ((NativeAd) tag).destroy();
+            container.setTag(null);
+        } else if (tag instanceof AdView) {
+            ((AdView) tag).destroy();
             container.setTag(null);
         }
     }
@@ -347,35 +454,125 @@ public class AdManager {
         }
 
         isRewardedLoading = true;
-        AdRequest adRequest = new AdRequest.Builder().build();
-        String adUnitId = RemoteConfigManager.getInstance().getRewardedAdUnitId(context);
+        try {
+            AdRequest adRequest = new AdRequest.Builder().build();
+            String adUnitId = RemoteConfigManager.getInstance().getRewardedAdUnitId(context);
 
-        RewardedAd.load(
-                context.getApplicationContext(),
-                adUnitId,
-                adRequest,
-                new RewardedAdLoadCallback() {
-                    @Override
-                    public void onAdLoaded(@NonNull RewardedAd ad) {
-                        Log.d(TAG, "Rewarded Ad loaded successfully.");
-                        rewardedAd = ad;
-                        isRewardedLoading = false;
-                    }
+            RewardedAd.load(
+                    context.getApplicationContext(),
+                    adUnitId,
+                    adRequest,
+                    new RewardedAdLoadCallback() {
+                        @Override
+                        public void onAdLoaded(@NonNull RewardedAd ad) {
+                            Log.d(TAG, "Rewarded Ad loaded successfully.");
+                            rewardedAd = ad;
+                            isRewardedLoading = false;
+                            notifyPendingRewardedLoad();
+                        }
 
-                    @Override
-                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                        Log.e(TAG, "Failed to load Rewarded Ad: " + loadAdError.getMessage());
-                        rewardedAd = null;
-                        isRewardedLoading = false;
+                        @Override
+                        public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                            Log.e(TAG, "Failed to load Rewarded Ad: " + loadAdError.getMessage());
+                            rewardedAd = null;
+                            isRewardedLoading = false;
+                            notifyPendingRewardedLoad();
+                        }
                     }
-                }
-        );
+            );
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception loading Rewarded Ad: " + t.getMessage());
+            rewardedAd = null;
+            isRewardedLoading = false;
+            notifyPendingRewardedLoad();
+        }
+    }
+
+    private void notifyPendingRewardedLoad() {
+        if (pendingRewardedLoadCallback != null) {
+            Runnable callback = pendingRewardedLoadCallback;
+            pendingRewardedLoadCallback = null;
+            callback.run();
+        }
+    }
+
+    /**
+     * Handles manual song selection from lists (All Songs, Search, Folder Songs, Favorites).
+     * Allows N free manual selections (from Remote Config `rewarded_song_select_count`),
+     * then shows a Rewarded Ad on the next manual selection. Set to -1 in Remote Config to disable.
+     */
+    public void onManualSongSelected(final Activity activity, final Runnable onProceedToPlay) {
+        if (activity == null || onProceedToPlay == null) {
+            return;
+        }
+        RemoteConfigManager rc = RemoteConfigManager.getInstance();
+        int freeLimit = rc.getRewardedSongSelectCount();
+        if (!rc.isRewardedAdEnabled() || freeLimit < 0) {
+            onProceedToPlay.run();
+            return;
+        }
+        if (manualSongSelectCount < freeLimit) {
+            manualSongSelectCount++;
+            Log.d(TAG, "Manual song select #" + manualSongSelectCount + " (ad triggers after " + freeLimit + ")");
+            onProceedToPlay.run();
+            return;
+        }
+
+        showRewardedAd(activity, new Runnable() {
+            @Override
+            public void run() {
+                manualSongSelectCount = 0;
+                onProceedToPlay.run();
+            }
+        });
+    }
+
+    /**
+     * Checks Remote Config count (`rewarded_shuffle_count` or `rewarded_repeat_count`) before
+     * activating Shuffle/Repeat mode. Runs `onActivateDirectly` if free or disabled,
+     * otherwise runs `onAskForRewardAd` so the UI can prompt the user to watch a Rewarded Ad.
+     */
+    public void onModeUnlockRequested(
+            boolean isShuffleMode,
+            @NonNull Runnable onAskForRewardAd,
+            @NonNull Runnable onActivateDirectly) {
+        RemoteConfigManager rc = RemoteConfigManager.getInstance();
+        int freeLimit = isShuffleMode ? rc.getRewardedShuffleCount() : rc.getRewardedRepeatCount();
+        if (!rc.isRewardedAdEnabled() || freeLimit < 0) {
+            onActivateDirectly.run();
+            return;
+        }
+
+        int currentCount = isShuffleMode ? shuffleUnlockCount : repeatUnlockCount;
+        if (currentCount < freeLimit) {
+            if (isShuffleMode) {
+                shuffleUnlockCount++;
+            } else {
+                repeatUnlockCount++;
+            }
+            Log.d(TAG, (isShuffleMode ? "Shuffle" : "Repeat") + " free activation #" + (currentCount + 1) + " of " + freeLimit);
+            onActivateDirectly.run();
+            return;
+        }
+
+        onAskForRewardAd.run();
+    }
+
+    /**
+     * Resets the free-click counter for Shuffle or Repeat after a Rewarded Ad completes.
+     */
+    public void resetModeUnlockCount(boolean isShuffleMode) {
+        if (isShuffleMode) {
+            shuffleUnlockCount = 0;
+        } else {
+            repeatUnlockCount = 0;
+        }
     }
 
     /**
      * Shows the preloaded Rewarded Ad if available and enabled.
-     * Grants the reward action when the user completes watching the ad,
-     * or proceeds immediately if Rewarded Ads are disabled or not yet loaded (offline fallback).
+     * If not yet loaded, displays a Shimmer loading dialog while waiting for the ad,
+     * and proceeds on reward earned or offline/timeout fallback.
      */
     public void showRewardedAd(final Activity activity, final Runnable onRewardGranted) {
         if (!RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
@@ -386,55 +583,162 @@ public class AdManager {
             return;
         }
 
-        if (rewardedAd != null && activity != null && !activity.isFinishing()) {
-            final boolean[] rewardEarned = {false};
-            final MusicService musicService = MusicService.getInstance();
-            final boolean wasPlaying = musicService != null && musicService.isPlaying();
-            if (wasPlaying) {
-                musicService.pauseSong();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            if (onRewardGranted != null) {
+                onRewardGranted.run();
             }
+            return;
+        }
 
-            rewardedAd.setFullScreenContentCallback(new FullScreenContentCallback() {
-                @Override
-                public void onAdDismissedFullScreenContent() {
-                    Log.d(TAG, "Rewarded Ad dismissed. rewardEarned=" + rewardEarned[0]);
-                    rewardedAd = null;
-                    loadRewardedAd(activity);
+        if (rewardedAd != null) {
+            presentRewardedAd(activity, onRewardGranted);
+            return;
+        }
 
-                    if (wasPlaying && musicService != null && !musicService.isPlaying()) {
-                        musicService.resumeSong();
-                    }
+        // Show Shimmer Ad Loading Dialog while fetching the Rewarded Ad
+        final Dialog loadingDialog = createShimmerAdLoadingDialog(activity);
+        final boolean[] completed = {false};
+        final boolean[] cancelled = {false};
 
-                    if (rewardEarned[0]) {
-                        if (onRewardGranted != null) {
-                            onRewardGranted.run();
-                        }
-                    } else {
-                        Toast.makeText(activity, "Watch the full ad to unlock this feature", Toast.LENGTH_SHORT).show();
-                    }
+        final Runnable timeoutRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (completed[0] || cancelled[0]) {
+                    return;
+                }
+                completed[0] = true;
+                pendingRewardedLoadCallback = null;
+                dismissDialogSafely(activity, loadingDialog);
+                Log.d(TAG, "Rewarded Ad load timed out, proceeding with fallback.");
+                if (onRewardGranted != null) {
+                    onRewardGranted.run();
+                }
+            }
+        };
+
+        loadingDialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+            @Override
+            public void onCancel(DialogInterface dialog) {
+                cancelled[0] = true;
+                pendingRewardedLoadCallback = null;
+                mainHandler.removeCallbacks(timeoutRunnable);
+                Log.d(TAG, "User cancelled Rewarded Ad loading.");
+            }
+        });
+
+        pendingRewardedLoadCallback = new Runnable() {
+            @Override
+            public void run() {
+                if (completed[0] || cancelled[0]) {
+                    return;
+                }
+                completed[0] = true;
+                mainHandler.removeCallbacks(timeoutRunnable);
+                dismissDialogSafely(activity, loadingDialog);
+
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
                 }
 
-                @Override
-                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
-                    Log.e(TAG, "Failed to show Rewarded Ad: " + adError.getMessage());
-                    rewardedAd = null;
-                    loadRewardedAd(activity);
-
-                    if (wasPlaying && musicService != null && !musicService.isPlaying()) {
-                        musicService.resumeSong();
-                    }
+                if (rewardedAd != null) {
+                    presentRewardedAd(activity, onRewardGranted);
+                } else {
+                    Log.d(TAG, "Rewarded Ad unavailable after load attempt, proceeding with fallback.");
                     if (onRewardGranted != null) {
                         onRewardGranted.run();
                     }
                 }
+            }
+        };
 
-                @Override
-                public void onAdShowedFullScreenContent() {
-                    Log.d(TAG, "Rewarded Ad displayed.");
-                    rewardedAd = null;
+        try {
+            loadingDialog.show();
+        } catch (Exception ignored) {}
+
+        loadRewardedAd(activity);
+        mainHandler.postDelayed(timeoutRunnable, REWARDED_AD_LOAD_TIMEOUT_MS);
+    }
+
+    private Dialog createShimmerAdLoadingDialog(Activity activity) {
+        Dialog dialog = new Dialog(activity);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_ad_loading_shimmer);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(false);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int width = (int) (activity.getResources().getDisplayMetrics().widthPixels * 0.88f);
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        return dialog;
+    }
+
+    private void dismissDialogSafely(Activity activity, Dialog dialog) {
+        try {
+            if (dialog != null && dialog.isShowing() && !activity.isFinishing() && !activity.isDestroyed()) {
+                dialog.dismiss();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void presentRewardedAd(final Activity activity, final Runnable onRewardGranted) {
+        if (rewardedAd == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            if (onRewardGranted != null) {
+                onRewardGranted.run();
+            }
+            return;
+        }
+
+        final boolean[] rewardEarned = {false};
+        final MusicService musicService = MusicService.getInstance();
+        final boolean wasPlaying = musicService != null && musicService.isPlaying();
+        if (wasPlaying) {
+            musicService.pauseSong();
+        }
+
+        rewardedAd.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override
+            public void onAdDismissedFullScreenContent() {
+                Log.d(TAG, "Rewarded Ad dismissed. rewardEarned=" + rewardEarned[0]);
+                rewardedAd = null;
+                loadRewardedAd(activity);
+
+                if (wasPlaying && musicService != null && !musicService.isPlaying()) {
+                    musicService.resumeSong();
                 }
-            });
 
+                if (rewardEarned[0]) {
+                    if (onRewardGranted != null) {
+                        onRewardGranted.run();
+                    }
+                } else if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    Toast.makeText(activity, "Watch the full ad to unlock this feature", Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                Log.e(TAG, "Failed to show Rewarded Ad: " + adError.getMessage());
+                rewardedAd = null;
+                loadRewardedAd(activity);
+
+                if (wasPlaying && musicService != null && !musicService.isPlaying()) {
+                    musicService.resumeSong();
+                }
+                if (onRewardGranted != null) {
+                    onRewardGranted.run();
+                }
+            }
+
+            @Override
+            public void onAdShowedFullScreenContent() {
+                Log.d(TAG, "Rewarded Ad displayed.");
+                rewardedAd = null;
+            }
+        });
+
+        try {
             rewardedAd.show(activity, new OnUserEarnedRewardListener() {
                 @Override
                 public void onUserEarnedReward(@NonNull RewardItem rewardItem) {
@@ -442,10 +746,11 @@ public class AdManager {
                     rewardEarned[0] = true;
                 }
             });
-        } else {
-            Log.d(TAG, "Rewarded Ad not ready, proceeding immediately.");
-            if (activity != null) {
-                loadRewardedAd(activity);
+        } catch (Throwable t) {
+            Log.e(TAG, "Exception showing Rewarded Ad: " + t.getMessage());
+            rewardedAd = null;
+            if (wasPlaying && musicService != null && !musicService.isPlaying()) {
+                musicService.resumeSong();
             }
             if (onRewardGranted != null) {
                 onRewardGranted.run();

@@ -144,7 +144,7 @@ public class FavoriteActivity extends AppCompatActivity {
             paths.add(s.getPath());
         }
 
-        AdManager.getInstance().showRewardedAd(FavoriteActivity.this, new Runnable() {
+        AdManager.getInstance().onManualSongSelected(FavoriteActivity.this, new Runnable() {
             @Override
             public void run() {
                 Intent intent = new Intent(FavoriteActivity.this, PlaySong.class);

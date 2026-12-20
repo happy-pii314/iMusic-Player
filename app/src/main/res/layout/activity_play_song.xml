@@ -186,11 +186,14 @@
         android:id="@+id/playerControls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:layout_marginStart="24dp"
-        android:layout_marginEnd="24dp"
-        android:layout_marginBottom="36dp"
+        android:padding="8dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="28dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -198,14 +201,17 @@
         <!-- Shuffle -->
         <ImageButton
             android:id="@+id/btnShuffle"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="12dp"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_mode_btn_clickable"
+            android:clickable="true"
+            android:elevation="6dp"
+            android:focusable="true"
+            android:padding="15dp"
             android:scaleType="fitCenter"
             android:src="@android:drawable/ic_menu_rotate"
             android:contentDescription="Shuffle"
-            app:tint="#FFFFFF" />
+            app:tint="#D0D2E4" />
 
         <View
             android:layout_width="0dp"
@@ -267,14 +273,17 @@
         <!-- Repeat -->
         <ImageButton
             android:id="@+id/btnRepeat"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="12dp"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_mode_btn_clickable"
+            android:clickable="true"
+            android:elevation="6dp"
+            android:focusable="true"
+            android:padding="15dp"
             android:scaleType="fitCenter"
             android:src="@android:drawable/ic_menu_revert"
             android:contentDescription="Repeat"
-            app:tint="#FFFFFF" />
+            app:tint="#D0D2E4" />
 
     </LinearLayout>
 

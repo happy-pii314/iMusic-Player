@@ -8,15 +8,21 @@
     "duration_ms": 2000
   },
   "ads": {
+    "app_id": "ca-app-pub-7819260441857076~1696847436",
     "app_open_enabled": true,
-    "app_open_unit_id": "ca-app-pub-3940256099942544/9257395921",
-    "native_enabled": true,
+    "app_open_unit_id": "ca-app-pub-7819260441857076/2107959328",
+    "banner_enabled": true,
+    "banner_unit_id": "ca-app-pub-7819260441857076/6725861186",
+    "native_enabled": false,
     "native_unit_id": "ca-app-pub-3940256099942544/2247696110",
     "interstitial_enabled": true,
-    "interstitial_unit_id": "ca-app-pub-3940256099942544/1033173712",
+    "interstitial_unit_id": "ca-app-pub-7819260441857076/8098652603",
     "interstitial_interval_clicks": 1,
     "rewarded_enabled": true,
-    "rewarded_unit_id": "ca-app-pub-3940256099942544/5224354917"
+    "rewarded_unit_id": "ca-app-pub-7819260441857076/5392084860",
+    "rewarded_song_select_count": 3,
+    "rewarded_shuffle_count": 0,
+    "rewarded_repeat_count": 0
   },
   "onboarding": {
     "enabled": true,
@@ -37,8 +43,12 @@
         <value>true</value>
     </entry>
     <entry>
-        <key>is_native_ad_enabled</key>
+        <key>is_banner_ad_enabled</key>
         <value>true</value>
+    </entry>
+    <entry>
+        <key>is_native_ad_enabled</key>
+        <value>false</value>
     </entry>
     <entry>
         <key>is_interstitial_ad_enabled</key>
@@ -49,8 +59,16 @@
         <value>true</value>
     </entry>
     <entry>
+        <key>admob_app_id</key>
+        <value>ca-app-pub-7819260441857076~1696847436</value>
+    </entry>
+    <entry>
         <key>app_open_ad_unit_id</key>
-        <value>ca-app-pub-3940256099942544/9257395921</value>
+        <value>ca-app-pub-7819260441857076/2107959328</value>
+    </entry>
+    <entry>
+        <key>banner_ad_unit_id</key>
+        <value>ca-app-pub-7819260441857076/6725861186</value>
     </entry>
     <entry>
         <key>native_ad_unit_id</key>
@@ -58,15 +76,27 @@
     </entry>
     <entry>
         <key>interstitial_ad_unit_id</key>
-        <value>ca-app-pub-3940256099942544/1033173712</value>
+        <value>ca-app-pub-7819260441857076/8098652603</value>
     </entry>
     <entry>
         <key>rewarded_ad_unit_id</key>
-        <value>ca-app-pub-3940256099942544/5224354917</value>
+        <value>ca-app-pub-7819260441857076/5392084860</value>
     </entry>
     <entry>
         <key>interstitial_ad_interval_clicks</key>
         <value>1</value>
+    </entry>
+    <entry>
+        <key>rewarded_song_select_count</key>
+        <value>3</value>
+    </entry>
+    <entry>
+        <key>rewarded_shuffle_count</key>
+        <value>0</value>
+    </entry>
+    <entry>
+        <key>rewarded_repeat_count</key>
+        <value>0</value>
     </entry>
     <entry>
         <key>is_onboarding_enabled</key>

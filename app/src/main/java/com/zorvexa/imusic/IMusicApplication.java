@@ -26,15 +26,17 @@ public class IMusicApplication extends Application {
         remoteConfigManager.fetchAndActivate(null);
 
         // Initialize Google Mobile Ads SDK
-        MobileAds.initialize(this, new OnInitializationCompleteListener() {
-            @Override
-            public void onInitializationComplete(InitializationStatus initializationStatus) {
-                // Preload an App Open Ad if enabled in Remote Config
-                if (appOpenManager != null && remoteConfigManager.isAppOpenAdEnabled()) {
-                    appOpenManager.fetchAd();
+        try {
+            MobileAds.initialize(this, new OnInitializationCompleteListener() {
+                @Override
+                public void onInitializationComplete(InitializationStatus initializationStatus) {
+                    // Preload an App Open Ad if enabled in Remote Config
+                    if (appOpenManager != null && remoteConfigManager.isAppOpenAdEnabled()) {
+                        appOpenManager.fetchAd();
+                    }
                 }
-            }
-        });
+            });
+        } catch (Throwable ignored) {}
 
         // Initialize App Open Ad Manager
         appOpenManager = new AppOpenManager(this);
