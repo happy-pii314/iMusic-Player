@@ -2,9 +2,6 @@ package com.zorvexa.imusic.service;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.media.MediaMetadataRetriever;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -12,6 +9,7 @@ import android.widget.TextView;
 
 import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.activity.PlaySong;
+import com.zorvexa.imusic.util.AlbumArtLoader;
 
 /**
  * Controller helper that binds a Mini Player bar to the running MusicService.
@@ -148,37 +146,7 @@ public class MiniPlayerHelper implements MusicService.PlaybackStateListener {
 
     private void updateAlbumArt(String songPath) {
         if (miniSongIcon == null) return;
-        if (songPath != null) {
-            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
-            try {
-                mmr.setDataSource(songPath);
-                byte[] artBytes = mmr.getEmbeddedPicture();
-                if (artBytes != null && artBytes.length > 0) {
-                    BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
-                    boundsOpts.inJustDecodeBounds = true;
-                    BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, boundsOpts);
-
-                    int sampleSize = 1;
-                    while (boundsOpts.outWidth / sampleSize > 192 || boundsOpts.outHeight / sampleSize > 192) {
-                        sampleSize *= 2;
-                    }
-
-                    BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
-                    decodeOpts.inSampleSize = sampleSize;
-                    Bitmap bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, decodeOpts);
-                    if (bitmap != null) {
-                        miniSongIcon.setImageBitmap(bitmap);
-                        return;
-                    }
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                try {
-                    mmr.release();
-                } catch (Exception ignored) {}
-            }
-        }
-        miniSongIcon.setImageResource(R.drawable.logo);
+        AlbumArtLoader.loadInto(activity, songPath, miniSongIcon, 192, R.drawable.logo);
     }
 
     @Override

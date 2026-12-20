@@ -215,14 +215,20 @@ public class AppOpenManager implements Application.ActivityLifecycleCallbacks, D
 
     @Override
     public void onActivityStarted(@NonNull Activity activity) {
-        if (!isShowingAd) {
+        if (!isShowingAd && !isAdSdkActivity(activity)) {
             currentActivity = activity;
         }
     }
 
     @Override
     public void onActivityResumed(@NonNull Activity activity) {
-        currentActivity = activity;
+        if (!isShowingAd && !isAdSdkActivity(activity)) {
+            currentActivity = activity;
+        }
+    }
+
+    private boolean isAdSdkActivity(Activity activity) {
+        return activity != null && activity.getClass().getName().startsWith("com.google.android.gms.ads");
     }
 
     @Override

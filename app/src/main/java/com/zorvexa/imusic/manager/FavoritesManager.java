@@ -27,6 +27,8 @@ public class FavoritesManager {
     private static FavoritesManager instance;
     private final SharedPreferences preferences;
     private final List<OnFavoriteChangeListener> listeners = new ArrayList<>();
+    private final ArrayList<Song> cachedFavorites = new ArrayList<>();
+    private final Set<String> cachedFavoritePaths = new HashSet<>();
 
     public interface OnFavoriteChangeListener {
         void onFavoriteChanged(Song song, boolean isFavorite);
@@ -34,6 +36,7 @@ public class FavoritesManager {
 
     private FavoritesManager(Context context) {
         preferences = context.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        loadFromPreferences();
     }
 
     public static synchronized FavoritesManager getInstance(Context context) {
@@ -59,57 +62,57 @@ public class FavoritesManager {
         }
     }
 
-    /**
-     * Retrieves all saved favorite songs.
-     */
-    public synchronized ArrayList<Song> getFavoriteSongs() {
-        ArrayList<Song> list = new ArrayList<>();
+    private void loadFromPreferences() {
+        cachedFavorites.clear();
+        cachedFavoritePaths.clear();
         String jsonStr = preferences.getString(KEY_FAVORITES_JSON, "[]");
         try {
             JSONArray array = new JSONArray(jsonStr);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject obj = array.getJSONObject(i);
+                String path = obj.optString("path", "");
                 Song song = new Song(
                         obj.optString("title", "Unknown"),
-                        obj.optString("path", ""),
+                        path,
                         obj.optString("folderName", "Music"),
                         obj.optString("folderPath", ""),
                         obj.optString("artist", "Unknown Artist"),
                         obj.optLong("duration", 0)
                 );
                 song.setFavorite(true);
-                list.add(song);
+                cachedFavorites.add(song);
+                if (!path.isEmpty()) {
+                    cachedFavoritePaths.add(path);
+                }
             }
         } catch (JSONException e) {
             Log.e(TAG, "Error parsing favorites JSON", e);
         }
-        return list;
+    }
+
+    /**
+     * Retrieves all saved favorite songs from in-memory cache.
+     */
+    public synchronized ArrayList<Song> getFavoriteSongs() {
+        return new ArrayList<>(cachedFavorites);
     }
 
     /**
      * Retrieves all favorite song file paths (for passing to PlaySong).
      */
     public synchronized ArrayList<String> getFavoritePaths() {
-        ArrayList<Song> favorites = getFavoriteSongs();
-        ArrayList<String> paths = new ArrayList<>();
-        for (Song s : favorites) {
+        ArrayList<String> paths = new ArrayList<>(cachedFavorites.size());
+        for (Song s : cachedFavorites) {
             paths.add(s.getPath());
         }
         return paths;
     }
 
     /**
-     * Checks if a song with the given path is marked as favorite.
+     * Checks if a song with the given path is marked as favorite in O(1).
      */
     public synchronized boolean isFavorite(String path) {
-        if (path == null) return false;
-        ArrayList<Song> favorites = getFavoriteSongs();
-        for (Song s : favorites) {
-            if (path.equals(s.getPath())) {
-                return true;
-            }
-        }
-        return false;
+        return path != null && cachedFavoritePaths.contains(path);
     }
 
     /**
@@ -117,15 +120,13 @@ public class FavoritesManager {
      */
     public synchronized boolean addFavorite(Song song) {
         if (song == null || song.getPath() == null) return false;
-        ArrayList<Song> favorites = getFavoriteSongs();
-        for (Song s : favorites) {
-            if (song.getPath().equals(s.getPath())) {
-                return false; // Already present
-            }
+        if (cachedFavoritePaths.contains(song.getPath())) {
+            return false; // Already present
         }
         song.setFavorite(true);
-        favorites.add(song);
-        saveFavorites(favorites);
+        cachedFavorites.add(song);
+        cachedFavoritePaths.add(song.getPath());
+        saveFavorites(cachedFavorites);
         notifyListeners(song, true);
         return true;
     }
@@ -134,18 +135,18 @@ public class FavoritesManager {
      * Removes a song from favorites.
      */
     public synchronized boolean removeFavorite(String path) {
-        if (path == null) return false;
-        ArrayList<Song> favorites = getFavoriteSongs();
+        if (path == null || !cachedFavoritePaths.contains(path)) return false;
         Song removedSong = null;
-        for (int i = 0; i < favorites.size(); i++) {
-            if (path.equals(favorites.get(i).getPath())) {
-                removedSong = favorites.remove(i);
+        for (int i = 0; i < cachedFavorites.size(); i++) {
+            if (path.equals(cachedFavorites.get(i).getPath())) {
+                removedSong = cachedFavorites.remove(i);
                 break;
             }
         }
+        cachedFavoritePaths.remove(path);
         if (removedSong != null) {
             removedSong.setFavorite(false);
-            saveFavorites(favorites);
+            saveFavorites(cachedFavorites);
             notifyListeners(removedSong, false);
             return true;
         }

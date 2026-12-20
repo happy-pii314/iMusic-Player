@@ -3,7 +3,6 @@ package com.zorvexa.imusic.activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.AdapterView;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -17,6 +16,7 @@ import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.adapter.SongAdapter;
 import com.zorvexa.imusic.ads.AdManager;
 import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.manager.SongQueueHolder;
 import com.zorvexa.imusic.model.Song;
 import com.zorvexa.imusic.service.MiniPlayerHelper;
 
@@ -63,14 +63,6 @@ public class FavoriteActivity extends AppCompatActivity {
         AdManager.getInstance().loadSmallNativeAd(this, nativeAdContainerFavorites);
 
         loadFavorites();
-
-        // Backup ListView onItemClick
-        favoriteListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                playFavoriteAtPosition(position);
-            }
-        });
     }
 
     @Override
@@ -101,7 +93,8 @@ public class FavoriteActivity extends AppCompatActivity {
     }
 
     private void loadFavorites() {
-        favoriteSongs = FavoritesManager.getInstance(this).getFavoriteSongs();
+        favoriteSongs.clear();
+        favoriteSongs.addAll(FavoritesManager.getInstance(this).getFavoriteSongs());
         int count = favoriteSongs.size();
         tvFavoriteCount.setText(count + (count == 1 ? " song" : " songs"));
 
@@ -112,25 +105,29 @@ public class FavoriteActivity extends AppCompatActivity {
             emptyFavoritesView.setVisibility(View.GONE);
             favoriteListView.setVisibility(View.VISIBLE);
 
-            adapter = new SongAdapter(
-                    this,
-                    favoriteSongs,
-                    new SongAdapter.OnFavoriteClickListener() {
-                        @Override
-                        public void onFavoriteClick(Song song, int position) {
-                            FavoritesManager.getInstance(FavoriteActivity.this).removeFavorite(song.getPath());
-                            Toast.makeText(FavoriteActivity.this, "Removed from Favorites", Toast.LENGTH_SHORT).show();
-                            loadFavorites();
+            if (adapter == null) {
+                adapter = new SongAdapter(
+                        this,
+                        favoriteSongs,
+                        new SongAdapter.OnFavoriteClickListener() {
+                            @Override
+                            public void onFavoriteClick(Song song, int position) {
+                                FavoritesManager.getInstance(FavoriteActivity.this).removeFavorite(song.getPath());
+                                Toast.makeText(FavoriteActivity.this, "Removed from Favorites", Toast.LENGTH_SHORT).show();
+                                loadFavorites();
+                            }
+                        },
+                        new SongAdapter.OnSongClickListener() {
+                            @Override
+                            public void onSongClick(Song song, int position) {
+                                playFavoriteAtPosition(position);
+                            }
                         }
-                    },
-                    new SongAdapter.OnSongClickListener() {
-                        @Override
-                        public void onSongClick(Song song, int position) {
-                            playFavoriteAtPosition(position);
-                        }
-                    }
-            );
-            favoriteListView.setAdapter(adapter);
+                );
+                favoriteListView.setAdapter(adapter);
+            } else {
+                adapter.notifyDataSetChanged();
+            }
         }
     }
 
@@ -147,8 +144,9 @@ public class FavoriteActivity extends AppCompatActivity {
         AdManager.getInstance().onManualSongSelected(FavoriteActivity.this, new Runnable() {
             @Override
             public void run() {
+                SongQueueHolder.getInstance().setPendingPlaylist(paths);
                 Intent intent = new Intent(FavoriteActivity.this, PlaySong.class);
-                intent.putStringArrayListExtra("songs", paths);
+                intent.putExtra("use_queue_holder", true);
                 intent.putExtra("position", position);
                 startActivity(intent);
             }

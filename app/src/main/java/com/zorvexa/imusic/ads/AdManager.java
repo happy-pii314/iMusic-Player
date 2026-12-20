@@ -44,6 +44,9 @@ import com.google.android.gms.ads.rewarded.RewardItem;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Singleton helper to manage Google AdMob Interstitial Ads and Small Native Ads,
  * with dynamic control powered by Firebase Remote Config.
@@ -63,7 +66,7 @@ public class AdManager {
     private int manualSongSelectCount = 0;
     private int shuffleUnlockCount = 0;
     private int repeatUnlockCount = 0;
-    private Runnable pendingRewardedLoadCallback;
+    private final List<Runnable> pendingRewardedLoadCallbacks = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private AdManager() {}
@@ -138,6 +141,10 @@ public class AdManager {
      * @param ignoreInterval if true, ignores the interval and displays immediately if loaded.
      */
     public void showInterstitialAd(final Activity activity, boolean ignoreInterval, final Runnable onDismissOrFailed) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+
         if (!RemoteConfigManager.getInstance().isInterstitialAdEnabled()) {
             Log.d(TAG, "Interstitial Ad is disabled by Remote Config.");
             if (onDismissOrFailed != null) {
@@ -158,14 +165,14 @@ public class AdManager {
             }
         }
 
-        if (interstitialAd != null && activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+        if (interstitialAd != null) {
             final boolean[] callbackInvoked = {false};
             final Runnable safeCallback = new Runnable() {
                 @Override
                 public void run() {
                     if (!callbackInvoked[0]) {
                         callbackInvoked[0] = true;
-                        if (onDismissOrFailed != null) {
+                        if (!activity.isFinishing() && !activity.isDestroyed() && onDismissOrFailed != null) {
                             onDismissOrFailed.run();
                         }
                     }
@@ -205,9 +212,7 @@ public class AdManager {
             }
         } else {
             Log.d(TAG, "Interstitial Ad not ready, proceeding immediately.");
-            if (activity != null) {
-                loadInterstitialAd(activity);
-            }
+            loadInterstitialAd(activity);
             if (onDismissOrFailed != null) {
                 onDismissOrFailed.run();
             }
@@ -489,10 +494,28 @@ public class AdManager {
     }
 
     private void notifyPendingRewardedLoad() {
-        if (pendingRewardedLoadCallback != null) {
-            Runnable callback = pendingRewardedLoadCallback;
-            pendingRewardedLoadCallback = null;
+        List<Runnable> callbacks;
+        synchronized (pendingRewardedLoadCallbacks) {
+            if (pendingRewardedLoadCallbacks.isEmpty()) {
+                return;
+            }
+            callbacks = new ArrayList<>(pendingRewardedLoadCallbacks);
+            pendingRewardedLoadCallbacks.clear();
+        }
+        for (Runnable callback : callbacks) {
             callback.run();
+        }
+    }
+
+    private void addPendingRewardedLoadCallback(Runnable callback) {
+        synchronized (pendingRewardedLoadCallbacks) {
+            pendingRewardedLoadCallbacks.add(callback);
+        }
+    }
+
+    private void removePendingRewardedLoadCallback(Runnable callback) {
+        synchronized (pendingRewardedLoadCallbacks) {
+            pendingRewardedLoadCallbacks.remove(callback);
         }
     }
 
@@ -518,7 +541,7 @@ public class AdManager {
             return;
         }
 
-        showRewardedAd(activity, new Runnable() {
+        showRewardedAd(activity, true, new Runnable() {
             @Override
             public void run() {
                 manualSongSelectCount = 0;
@@ -571,10 +594,23 @@ public class AdManager {
 
     /**
      * Shows the preloaded Rewarded Ad if available and enabled.
-     * If not yet loaded, displays a Shimmer loading dialog while waiting for the ad,
-     * and proceeds on reward earned or offline/timeout fallback.
+     * Requires watching an ad when Rewarded Ads are enabled (used by Repeat/Shuffle unlock).
      */
     public void showRewardedAd(final Activity activity, final Runnable onRewardGranted) {
+        showRewardedAd(activity, false, onRewardGranted);
+    }
+
+    /**
+     * Shows the preloaded Rewarded Ad if available and enabled.
+     * If not yet loaded, displays a Shimmer loading dialog while waiting for the ad.
+     *
+     * @param allowOfflineFallback if true, grants the action when offline/timed out;
+     *                             if false, requires watching an ad when rewarded ads are enabled.
+     */
+    public void showRewardedAd(
+            final Activity activity,
+            final boolean allowOfflineFallback,
+            final Runnable onRewardGranted) {
         if (!RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
             Log.d(TAG, "Rewarded Ad is disabled by Remote Config.");
             if (onRewardGranted != null) {
@@ -584,14 +620,14 @@ public class AdManager {
         }
 
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
-            if (onRewardGranted != null) {
+            if (allowOfflineFallback && onRewardGranted != null) {
                 onRewardGranted.run();
             }
             return;
         }
 
         if (rewardedAd != null) {
-            presentRewardedAd(activity, onRewardGranted);
+            presentRewardedAd(activity, allowOfflineFallback, onRewardGranted);
             return;
         }
 
@@ -599,6 +635,7 @@ public class AdManager {
         final Dialog loadingDialog = createShimmerAdLoadingDialog(activity);
         final boolean[] completed = {false};
         final boolean[] cancelled = {false};
+        final Runnable[] loadCallbackHolder = new Runnable[1];
 
         final Runnable timeoutRunnable = new Runnable() {
             @Override
@@ -607,12 +644,10 @@ public class AdManager {
                     return;
                 }
                 completed[0] = true;
-                pendingRewardedLoadCallback = null;
+                removePendingRewardedLoadCallback(loadCallbackHolder[0]);
                 dismissDialogSafely(activity, loadingDialog);
-                Log.d(TAG, "Rewarded Ad load timed out, proceeding with fallback.");
-                if (onRewardGranted != null) {
-                    onRewardGranted.run();
-                }
+                Log.d(TAG, "Rewarded Ad load timed out. allowOfflineFallback=" + allowOfflineFallback);
+                handleUnavailableRewardedAd(activity, allowOfflineFallback, onRewardGranted);
             }
         };
 
@@ -620,13 +655,13 @@ public class AdManager {
             @Override
             public void onCancel(DialogInterface dialog) {
                 cancelled[0] = true;
-                pendingRewardedLoadCallback = null;
+                removePendingRewardedLoadCallback(loadCallbackHolder[0]);
                 mainHandler.removeCallbacks(timeoutRunnable);
                 Log.d(TAG, "User cancelled Rewarded Ad loading.");
             }
         });
 
-        pendingRewardedLoadCallback = new Runnable() {
+        loadCallbackHolder[0] = new Runnable() {
             @Override
             public void run() {
                 if (completed[0] || cancelled[0]) {
@@ -641,15 +676,15 @@ public class AdManager {
                 }
 
                 if (rewardedAd != null) {
-                    presentRewardedAd(activity, onRewardGranted);
+                    presentRewardedAd(activity, allowOfflineFallback, onRewardGranted);
                 } else {
-                    Log.d(TAG, "Rewarded Ad unavailable after load attempt, proceeding with fallback.");
-                    if (onRewardGranted != null) {
-                        onRewardGranted.run();
-                    }
+                    Log.d(TAG, "Rewarded Ad unavailable after load attempt. allowOfflineFallback=" + allowOfflineFallback);
+                    handleUnavailableRewardedAd(activity, allowOfflineFallback, onRewardGranted);
                 }
             }
         };
+
+        addPendingRewardedLoadCallback(loadCallbackHolder[0]);
 
         try {
             loadingDialog.show();
@@ -657,6 +692,16 @@ public class AdManager {
 
         loadRewardedAd(activity);
         mainHandler.postDelayed(timeoutRunnable, REWARDED_AD_LOAD_TIMEOUT_MS);
+    }
+
+    private void handleUnavailableRewardedAd(Activity activity, boolean allowOfflineFallback, Runnable onRewardGranted) {
+        if (allowOfflineFallback) {
+            if (onRewardGranted != null) {
+                onRewardGranted.run();
+            }
+        } else if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            Toast.makeText(activity, "Rewarded ad unavailable. Please check your connection and try again.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private Dialog createShimmerAdLoadingDialog(Activity activity) {
@@ -682,11 +727,9 @@ public class AdManager {
         } catch (Exception ignored) {}
     }
 
-    private void presentRewardedAd(final Activity activity, final Runnable onRewardGranted) {
+    private void presentRewardedAd(final Activity activity, final boolean allowOfflineFallback, final Runnable onRewardGranted) {
         if (rewardedAd == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
-            if (onRewardGranted != null) {
-                onRewardGranted.run();
-            }
+            handleUnavailableRewardedAd(activity, allowOfflineFallback, onRewardGranted);
             return;
         }
 
@@ -726,9 +769,7 @@ public class AdManager {
                 if (wasPlaying && musicService != null && !musicService.isPlaying()) {
                     musicService.resumeSong();
                 }
-                if (onRewardGranted != null) {
-                    onRewardGranted.run();
-                }
+                handleUnavailableRewardedAd(activity, allowOfflineFallback, onRewardGranted);
             }
 
             @Override
@@ -752,9 +793,7 @@ public class AdManager {
             if (wasPlaying && musicService != null && !musicService.isPlaying()) {
                 musicService.resumeSong();
             }
-            if (onRewardGranted != null) {
-                onRewardGranted.run();
-            }
+            handleUnavailableRewardedAd(activity, allowOfflineFallback, onRewardGranted);
         }
     }
 }

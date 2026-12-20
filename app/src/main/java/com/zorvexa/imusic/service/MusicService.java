@@ -15,7 +15,9 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -27,13 +29,17 @@ import androidx.core.app.NotificationCompat;
 import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.activity.PlaySong;
 import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.manager.SongQueueHolder;
 import com.zorvexa.imusic.model.Song;
+import com.zorvexa.imusic.util.AlbumArtLoader;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Foreground music playback service with lockscreen/notification playback controls
@@ -87,6 +93,9 @@ public class MusicService extends Service {
     private String currentTitle = "iMusic";
     private String currentArtist = "Unknown Artist";
     private Bitmap currentAlbumArt = null;
+    private final Random random = new Random();
+    private final ExecutorService metadataExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final LocalBinder binder = new LocalBinder();
 
@@ -139,7 +148,7 @@ public class MusicService extends Service {
 
             @Override
             public void onStop() {
-                pauseSong();
+                stopPlaybackAndRemoveNotification();
             }
 
             @Override
@@ -206,12 +215,21 @@ public class MusicService extends Service {
 
         externalUri = intent.getParcelableExtra("externalUri");
         if (externalUri != null) {
+            songs = new ArrayList<>();
+            position = 0;
             startMusic();
             return START_NOT_STICKY;
         }
 
-        ArrayList<String> newSongs = intent.getStringArrayListExtra("songs");
+        ArrayList<String> newSongs = null;
+        if (intent.getBooleanExtra("use_queue_holder", false)) {
+            newSongs = SongQueueHolder.getInstance().consumePendingPlaylist();
+        }
+        if (newSongs == null) {
+            newSongs = intent.getStringArrayListExtra("songs");
+        }
         if (newSongs != null && !newSongs.isEmpty()) {
+            externalUri = null;
             songs = newSongs;
             position = intent.getIntExtra("position", 0);
             isShuffle = intent.getBooleanExtra("shuffle", false);
@@ -248,11 +266,13 @@ public class MusicService extends Service {
             } catch (Throwable ignored) {}
         }
 
-        playSong();
+        if (!playSong()) {
+            stopPlaybackAndRemoveNotification();
+        }
     }
 
     // Play current song
-    void playSong() {
+    boolean playSong() {
         if (mediaPlayer != null) {
             try {
                 mediaPlayer.stop();
@@ -266,15 +286,20 @@ public class MusicService extends Service {
                 mediaPlayer = MediaPlayer.create(this, externalUri);
             } else {
                 if (songs == null || songs.isEmpty()) {
-                    return;
+                    return false;
                 }
 
                 if (position < 0 || position >= songs.size()) {
                     position = 0;
                 }
 
-                File song = new File(songs.get(position));
-                mediaPlayer = MediaPlayer.create(this, Uri.fromFile(song));
+                String path = songs.get(position);
+                if (path.startsWith("content://")) {
+                    mediaPlayer = MediaPlayer.create(this, Uri.parse(path));
+                } else {
+                    File song = new File(path);
+                    mediaPlayer = MediaPlayer.create(this, Uri.fromFile(song));
+                }
             }
         } catch (Throwable ignored) {
             mediaPlayer = null;
@@ -282,7 +307,7 @@ public class MusicService extends Service {
 
         if (mediaPlayer == null) {
             notifyStateChanged();
-            return;
+            return false;
         }
 
         try {
@@ -305,7 +330,7 @@ public class MusicService extends Service {
             mediaPlayer.start();
         } catch (Exception e) {
             notifyStateChanged();
-            return;
+            return false;
         }
 
         extractAndSetMetadata();
@@ -318,22 +343,26 @@ public class MusicService extends Service {
             @Override
             public void onCompletion(MediaPlayer mp) {
                 if (externalUri != null) {
-                    stopSelf();
+                    try {
+                        mp.seekTo(0);
+                    } catch (Exception ignored) {}
+                    updateMediaSessionPlaybackState();
+                    notifyStateChanged();
+                    updateNotification();
                     return;
                 }
 
                 if (isRepeat) {
                     playSong();
                 } else if (isShuffle) {
-                    if (songs != null && !songs.isEmpty()) {
-                        position = new Random().nextInt(songs.size());
-                    }
+                    position = pickNextShufflePosition();
                     playSong();
                 } else {
                     nextSong();
                 }
             }
         });
+        return true;
     }
 
     // Pause music
@@ -377,7 +406,7 @@ public class MusicService extends Service {
         }
 
         if (isShuffle) {
-            position = new Random().nextInt(songs.size());
+            position = pickNextShufflePosition();
         } else {
             position++;
             if (position >= songs.size()) {
@@ -386,6 +415,17 @@ public class MusicService extends Service {
         }
 
         playSong();
+    }
+
+    private int pickNextShufflePosition() {
+        if (songs == null || songs.size() <= 1) {
+            return 0;
+        }
+        int nextPos;
+        do {
+            nextPos = random.nextInt(songs.size());
+        } while (nextPos == position);
+        return nextPos;
     }
 
     // Previous song
@@ -452,6 +492,19 @@ public class MusicService extends Service {
         return 0;
     }
 
+    public String getCurrentTitle() {
+        if (currentTitle != null && !currentTitle.trim().isEmpty() && !"iMusic".equals(currentTitle)) {
+            return currentTitle;
+        }
+        String fallback = getSongName();
+        int dotIndex = fallback.lastIndexOf('.');
+        return dotIndex > 0 ? fallback.substring(0, dotIndex) : fallback;
+    }
+
+    public String getCurrentArtist() {
+        return currentArtist != null && !currentArtist.trim().isEmpty() ? currentArtist : "Unknown Artist";
+    }
+
     public String getSongName() {
         if (externalUri != null) {
             String name = externalUri.getLastPathSegment();
@@ -488,6 +541,10 @@ public class MusicService extends Service {
             }
         }
         return "Music";
+    }
+
+    public boolean isExternalAudio() {
+        return externalUri != null;
     }
 
     public boolean hasActiveSong() {
@@ -558,69 +615,103 @@ public class MusicService extends Service {
         if (dotIndex > 0) {
             fallbackTitle = fallbackTitle.substring(0, dotIndex);
         }
-        String title = fallbackTitle;
-        String artist = getFolderName();
-        Bitmap albumArt = null;
-        long duration = getDuration();
+        final String defaultTitle = fallbackTitle;
+        final String defaultArtist = getFolderName();
+        final long duration = getDuration();
+        final Uri targetExternalUri = externalUri;
+        final String targetPath = getCurrentSongPath();
 
-        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-        try {
-            if (externalUri != null) {
-                retriever.setDataSource(this, externalUri);
-            } else {
-                String path = getCurrentSongPath();
-                if (path != null) {
-                    retriever.setDataSource(path);
+        currentTitle = defaultTitle;
+        currentArtist = defaultArtist;
+        currentAlbumArt = null;
+        applyMediaSessionMetadata(duration);
+
+        metadataExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                String resolvedTitle = defaultTitle;
+                String resolvedArtist = defaultArtist;
+                Bitmap resolvedArt = null;
+
+                MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                try {
+                    if (targetExternalUri != null) {
+                        retriever.setDataSource(MusicService.this, targetExternalUri);
+                    } else if (targetPath != null) {
+                        if (targetPath.startsWith("content://")) {
+                            retriever.setDataSource(MusicService.this, Uri.parse(targetPath));
+                        } else {
+                            retriever.setDataSource(targetPath);
+                        }
+                    }
+
+                    String metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+                    if (metaTitle != null && !metaTitle.trim().isEmpty()) {
+                        resolvedTitle = metaTitle.trim();
+                    }
+
+                    String metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                    if (metaArtist != null && !metaArtist.trim().isEmpty()) {
+                        resolvedArtist = metaArtist.trim();
+                    }
+
+                    byte[] artBytes = retriever.getEmbeddedPicture();
+                    if (artBytes != null && artBytes.length > 0) {
+                        resolvedArt = AlbumArtLoader.decodeSampledBitmap(artBytes, 256);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        retriever.release();
+                    } catch (Exception ignored) {}
                 }
-            }
 
-            String metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
-            if (metaTitle != null && !metaTitle.trim().isEmpty()) {
-                title = metaTitle.trim();
-            }
+                if (resolvedArt == null) {
+                    try {
+                        BitmapFactory.Options fallbackOpts = new BitmapFactory.Options();
+                        fallbackOpts.inSampleSize = 2;
+                        resolvedArt = BitmapFactory.decodeResource(getResources(), R.drawable.music_icon, fallbackOpts);
+                    } catch (Throwable ignored) {}
+                }
 
-            String metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
-            if (metaArtist != null && !metaArtist.trim().isEmpty()) {
-                artist = metaArtist.trim();
-            }
+                final String finalTitle = resolvedTitle;
+                final String finalArtist = resolvedArtist;
+                final Bitmap finalArt = resolvedArt;
 
-            byte[] artBytes = retriever.getEmbeddedPicture();
-            if (artBytes != null && artBytes.length > 0) {
-                albumArt = decodeSampledBitmap(artBytes, 256);
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        String activePath = getCurrentSongPath();
+                        if (targetPath != null && !targetPath.equals(activePath)) {
+                            return;
+                        }
+                        currentTitle = finalTitle;
+                        currentArtist = finalArtist;
+                        currentAlbumArt = finalArt;
+                        applyMediaSessionMetadata(duration);
+                        updateNotification();
+                    }
+                });
             }
-        } catch (Throwable ignored) {
-        } finally {
-            try {
-                retriever.release();
-            } catch (Exception ignored) {}
+        });
+    }
+
+    private void applyMediaSessionMetadata(long duration) {
+        if (mediaSession == null) {
+            return;
+        }
+        MediaMetadataCompat.Builder metaBuilder = new MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, getFolderName())
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration > 0 ? duration : 0L);
+
+        if (currentAlbumArt != null) {
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentAlbumArt);
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, currentAlbumArt);
         }
 
-        if (albumArt == null) {
-            try {
-                BitmapFactory.Options fallbackOpts = new BitmapFactory.Options();
-                fallbackOpts.inSampleSize = 2;
-                albumArt = BitmapFactory.decodeResource(getResources(), R.drawable.music_icon, fallbackOpts);
-            } catch (Throwable ignored) {}
-        }
-
-        currentTitle = title;
-        currentArtist = artist;
-        currentAlbumArt = albumArt;
-
-        if (mediaSession != null) {
-            MediaMetadataCompat.Builder metaBuilder = new MediaMetadataCompat.Builder()
-                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
-                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
-                    .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, getFolderName())
-                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration > 0 ? duration : 0L);
-
-            if (currentAlbumArt != null) {
-                metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentAlbumArt);
-                metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, currentAlbumArt);
-            }
-
-            mediaSession.setMetadata(metaBuilder.build());
-        }
+        mediaSession.setMetadata(metaBuilder.build());
     }
 
     private void updateMediaSessionPlaybackState() {
@@ -643,17 +734,22 @@ public class MusicService extends Service {
                 .setActions(actions)
                 .setState(state, pos, speed);
 
-        String path = getCurrentSongPath();
-        boolean isFav = path != null && FavoritesManager.getInstance(this).isFavorite(path);
-        int favIcon = isFav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline;
-        String favLabel = isFav ? "Remove Favorite" : "Add Favorite";
-        stateBuilder.addCustomAction(new PlaybackStateCompat.CustomAction.Builder(
-                ACTION_TOGGLE_FAVORITE, favLabel, favIcon).build());
+        if (externalUri == null) {
+            String path = getCurrentSongPath();
+            boolean isFav = path != null && FavoritesManager.getInstance(this).isFavorite(path);
+            int favIcon = isFav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline;
+            String favLabel = isFav ? "Remove Favorite" : "Add Favorite";
+            stateBuilder.addCustomAction(new PlaybackStateCompat.CustomAction.Builder(
+                    ACTION_TOGGLE_FAVORITE, favLabel, favIcon).build());
+        }
 
         mediaSession.setPlaybackState(stateBuilder.build());
     }
 
     private void toggleCurrentFavorite() {
+        if (externalUri != null) {
+            return;
+        }
         String path = getCurrentSongPath();
         if (path == null) return;
 
@@ -743,8 +839,10 @@ public class MusicService extends Service {
             builder.addAction(android.R.drawable.ic_media_play, "Play", playPausePendingIntent);
         }
         builder.addAction(android.R.drawable.ic_media_next, "Next", nextPendingIntent);
-        builder.addAction(isFav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline,
-                isFav ? "Remove Favorite" : "Add Favorite", favPendingIntent);
+        if (externalUri == null) {
+            builder.addAction(isFav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline,
+                    isFav ? "Remove Favorite" : "Add Favorite", favPendingIntent);
+        }
 
         return builder.build();
     }
@@ -767,33 +865,13 @@ public class MusicService extends Service {
         }
     }
 
-    private Bitmap decodeSampledBitmap(byte[] data, int maxSizePx) {
-        try {
-            BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
-            boundsOpts.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(data, 0, data.length, boundsOpts);
-
-            int sampleSize = 1;
-            int width = boundsOpts.outWidth;
-            int height = boundsOpts.outHeight;
-            while (width / sampleSize > maxSizePx || height / sampleSize > maxSizePx) {
-                sampleSize *= 2;
-            }
-
-            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
-            decodeOpts.inSampleSize = sampleSize;
-            return BitmapFactory.decodeByteArray(data, 0, data.length, decodeOpts);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private void stopPlaybackAndRemoveNotification() {
         releaseResources();
         stopSelf();
     }
 
     private void releaseResources() {
+        mainHandler.removeCallbacksAndMessages(null);
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) {
@@ -837,6 +915,7 @@ public class MusicService extends Service {
     @Override
     public void onDestroy() {
         releaseResources();
+        metadataExecutor.shutdownNow();
         super.onDestroy();
     }
 

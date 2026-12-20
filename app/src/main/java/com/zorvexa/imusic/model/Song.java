@@ -1,6 +1,7 @@
 package com.zorvexa.imusic.model;
 
 import java.io.Serializable;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -99,7 +100,7 @@ public class Song implements Serializable {
         }
         long minutes = (duration / 1000) / 60;
         long seconds = (duration / 1000) % 60;
-        return String.format("%d:%02d", minutes, seconds);
+        return String.format(Locale.US, "%d:%02d", minutes, seconds);
     }
 
     @Override

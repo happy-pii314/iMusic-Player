@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.zorvexa.imusic.IMusicApplication;
@@ -23,40 +24,53 @@ import com.zorvexa.imusic.onboarding.OnboardingManager;
 public class SplashActivity extends AppCompatActivity {
 
     private static final String TAG = "SplashActivity";
+    private static final String KEY_SPLASH_END_TIME = "splash_end_time_ms";
+    private static final String KEY_HAS_NAVIGATED = "has_navigated";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean hasNavigated = false;
-    private long startTime;
+    private long splashEndTimeMs = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_splash);
 
-        startTime = System.currentTimeMillis();
         long splashDuration = RemoteConfigManager.getInstance().getSplashDurationMs();
+        if (savedInstanceState != null) {
+            hasNavigated = savedInstanceState.getBoolean(KEY_HAS_NAVIGATED, false);
+            splashEndTimeMs = savedInstanceState.getLong(KEY_SPLASH_END_TIME, 0L);
+        } else {
+            splashEndTimeMs = System.currentTimeMillis() + splashDuration;
 
-        // Refresh Remote Config during splash screen
-        RemoteConfigManager.getInstance().fetchAndActivate(new RemoteConfigManager.OnConfigFetchListener() {
-            @Override
-            public void onComplete(boolean success) {
-                // If App Open Ad is enabled, ensure ad fetch is triggered
-                if (RemoteConfigManager.getInstance().isAppOpenAdEnabled() && IMusicApplication.getAppOpenManager() != null) {
-                    IMusicApplication.getAppOpenManager().fetchAd();
+            // Refresh Remote Config during initial splash screen
+            RemoteConfigManager.getInstance().fetchAndActivate(new RemoteConfigManager.OnConfigFetchListener() {
+                @Override
+                public void onComplete(boolean success) {
+                    // If App Open Ad is enabled, ensure ad fetch is triggered
+                    if (RemoteConfigManager.getInstance().isAppOpenAdEnabled() && IMusicApplication.getAppOpenManager() != null) {
+                        IMusicApplication.getAppOpenManager().fetchAd();
+                    }
                 }
-            }
-        });
+            });
 
-        // Preload App Open Ad and Interstitial Ad
-        if (IMusicApplication.getAppOpenManager() != null && RemoteConfigManager.getInstance().isAppOpenAdEnabled()) {
-            IMusicApplication.getAppOpenManager().fetchAd();
+            // Preload App Open Ad, Interstitial Ad, and Rewarded Ad
+            if (IMusicApplication.getAppOpenManager() != null && RemoteConfigManager.getInstance().isAppOpenAdEnabled()) {
+                IMusicApplication.getAppOpenManager().fetchAd();
+            }
+            if (RemoteConfigManager.getInstance().isInterstitialAdEnabled()) {
+                AdManager.getInstance().loadInterstitialAd(this);
+            }
+            if (RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
+                AdManager.getInstance().loadRewardedAd(this);
+            }
         }
-        if (RemoteConfigManager.getInstance().isInterstitialAdEnabled()) {
-            AdManager.getInstance().loadInterstitialAd(this);
+
+        if (hasNavigated) {
+            return;
         }
-        if (RemoteConfigManager.getInstance().isRewardedAdEnabled()) {
-            AdManager.getInstance().loadRewardedAd(this);
-        }
+
+        long remainingDelay = Math.max(0L, splashEndTimeMs - System.currentTimeMillis());
 
         // Wait for splash duration before showing App Open Ad and navigating
         handler.postDelayed(new Runnable() {
@@ -64,7 +78,14 @@ public class SplashActivity extends AppCompatActivity {
             public void run() {
                 proceedAfterSplash();
             }
-        }, splashDuration);
+        }, remainingDelay);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putLong(KEY_SPLASH_END_TIME, splashEndTimeMs);
+        outState.putBoolean(KEY_HAS_NAVIGATED, hasNavigated);
     }
 
     /**

@@ -3,7 +3,6 @@ package com.zorvexa.imusic.activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.AdapterView;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ListView;
@@ -16,6 +15,7 @@ import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.adapter.SongAdapter;
 import com.zorvexa.imusic.ads.AdManager;
 import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.manager.SongQueueHolder;
 import com.zorvexa.imusic.model.Song;
 import com.zorvexa.imusic.service.MiniPlayerHelper;
 
@@ -59,13 +59,23 @@ public class FolderSongsActivity extends AppCompatActivity {
             }
         });
 
-        // Retrieve data from intent
+        // Retrieve data from SongQueueHolder (or safe Serializable fallback)
         Intent intent = getIntent();
+        ArrayList<Song> holderSongs = SongQueueHolder.getInstance().consumePendingFolderSongs();
+        if (holderSongs != null) {
+            folderSongs = holderSongs;
+        }
         if (intent != null) {
             folderName = intent.getStringExtra("folder_name");
-            ArrayList<Song> receivedSongs = (ArrayList<Song>) intent.getSerializableExtra("folder_songs");
-            if (receivedSongs != null) {
-                folderSongs = receivedSongs;
+            if (folderSongs.isEmpty()) {
+                Object extra = intent.getSerializableExtra("folder_songs");
+                if (extra instanceof java.util.List<?>) {
+                    for (Object item : (java.util.List<?>) extra) {
+                        if (item instanceof Song) {
+                            folderSongs.add((Song) item);
+                        }
+                    }
+                }
             }
         }
 
@@ -103,14 +113,6 @@ public class FolderSongsActivity extends AppCompatActivity {
         );
         folderSongsListView.setAdapter(songAdapter);
 
-        // Backup ListView onItemClick
-        folderSongsListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                playSongAtPosition(position);
-            }
-        });
-
         // Load Small Native Ad at bottom
         AdManager.getInstance().loadSmallNativeAd(this, nativeAdContainerFolder);
     }
@@ -131,8 +133,9 @@ public class FolderSongsActivity extends AppCompatActivity {
         AdManager.getInstance().onManualSongSelected(FolderSongsActivity.this, new Runnable() {
             @Override
             public void run() {
+                SongQueueHolder.getInstance().setPendingPlaylist(paths);
                 Intent playerIntent = new Intent(FolderSongsActivity.this, PlaySong.class);
-                playerIntent.putStringArrayListExtra("songs", paths);
+                playerIntent.putExtra("use_queue_holder", true);
                 playerIntent.putExtra("position", position);
                 startActivity(playerIntent);
             }

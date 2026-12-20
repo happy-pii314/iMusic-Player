@@ -15,7 +15,6 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -24,6 +23,7 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -33,6 +33,7 @@ import com.zorvexa.imusic.adapter.FolderAdapter;
 import com.zorvexa.imusic.adapter.SongAdapter;
 import com.zorvexa.imusic.ads.AdManager;
 import com.zorvexa.imusic.manager.FavoritesManager;
+import com.zorvexa.imusic.manager.SongQueueHolder;
 import com.zorvexa.imusic.model.MusicFolder;
 import com.zorvexa.imusic.model.Song;
 import com.zorvexa.imusic.service.MiniPlayerHelper;
@@ -55,6 +56,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
+
+    private static final String KEY_IS_FOLDER_TAB = "is_folder_tab_active";
+    private static final String KEY_SEARCH_QUERY = "local_search_query";
 
     private static final Set<String> SUPPORTED_AUDIO_EXTENSIONS = new HashSet<>(Arrays.asList(
             ".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg", ".opus",
@@ -82,6 +86,7 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isFolderTabActive = true;
     private boolean isFetchingMusic = false;
+    private boolean hasLoadedMusic = false;
 
     private final ExecutorService musicLoadExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -126,6 +131,19 @@ public class MainActivity extends AppCompatActivity {
 
         setupTabs();
         setupSearch();
+
+        if (savedInstanceState != null) {
+            isFolderTabActive = savedInstanceState.getBoolean(KEY_IS_FOLDER_TAB, true);
+            String savedQuery = savedInstanceState.getString(KEY_SEARCH_QUERY, "");
+            if (savedQuery != null && !savedQuery.isEmpty() && etLocalSearch != null) {
+                etLocalSearch.setText(savedQuery);
+            }
+            if (isFolderTabActive) {
+                selectFolderTab();
+            } else {
+                selectAllSongsTab();
+            }
+        }
 
         // Open FavoriteActivity
         btnOpenFavorites.setOnClickListener(new View.OnClickListener() {
@@ -207,13 +225,6 @@ public class MainActivity extends AppCompatActivity {
                 }
         );
         searchListView.setAdapter(searchSongsAdapter);
-
-        searchListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                playSearchResultAtPosition(position);
-            }
-        });
 
         // Real-time local search listener
         etLocalSearch.addTextChangedListener(new TextWatcher() {
@@ -312,12 +323,14 @@ public class MainActivity extends AppCompatActivity {
         if (position < 0 || position >= searchSongPaths.size()) {
             return;
         }
+        final ArrayList<String> snapshotPaths = new ArrayList<>(searchSongPaths);
 
         AdManager.getInstance().onManualSongSelected(MainActivity.this, new Runnable() {
             @Override
             public void run() {
+                SongQueueHolder.getInstance().setPendingPlaylist(snapshotPaths);
                 Intent intent = new Intent(MainActivity.this, PlaySong.class);
-                intent.putStringArrayListExtra("songs", searchSongPaths);
+                intent.putExtra("use_queue_holder", true);
                 intent.putExtra("position", position);
                 startActivity(intent);
             }
@@ -375,6 +388,9 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         AdManager.getInstance().loadInterstitialAd(this);
         AdManager.getInstance().loadRewardedAd(this);
+        if (!hasLoadedMusic && !isFetchingMusic && hasAudioPermission()) {
+            fetchMusicWithShimmer();
+        }
         updateFavoritesButton();
         if (allSongsAdapter != null) {
             allSongsAdapter.notifyDataSetChanged();
@@ -404,26 +420,32 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void requestAudioPermissionAndLoad() {
+    private String getAudioPermission() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? Manifest.permission.READ_MEDIA_AUDIO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
+    private boolean hasAudioPermission() {
+        return ContextCompat.checkSelfPermission(this, getAudioPermission()) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 102);
             }
         }
+    }
 
-        String audioPermission;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            audioPermission = Manifest.permission.READ_MEDIA_AUDIO;
-        } else {
-            audioPermission = Manifest.permission.READ_EXTERNAL_STORAGE;
-        }
-
+    private void requestAudioPermissionAndLoad() {
         Dexter.withContext(this)
-                .withPermission(audioPermission)
+                .withPermission(getAudioPermission())
                 .withListener(new PermissionListener() {
                     @Override
                     public void onPermissionGranted(PermissionGrantedResponse response) {
                         fetchMusicWithShimmer();
+                        requestNotificationPermissionIfNeeded();
                     }
 
                     @Override
@@ -437,6 +459,7 @@ public class MainActivity extends AppCompatActivity {
                         listview.setVisibility(View.GONE);
                         tvSongCount.setText("Permission required");
                         Toast.makeText(MainActivity.this, "Audio permission is required to view music folders", Toast.LENGTH_LONG).show();
+                        requestNotificationPermissionIfNeeded();
                     }
 
                     @Override
@@ -457,12 +480,14 @@ public class MainActivity extends AppCompatActivity {
         if (position < 0 || position >= allSongPaths.size()) {
             return;
         }
+        final ArrayList<String> snapshotPaths = new ArrayList<>(allSongPaths);
 
         AdManager.getInstance().onManualSongSelected(MainActivity.this, new Runnable() {
             @Override
             public void run() {
+                SongQueueHolder.getInstance().setPendingPlaylist(snapshotPaths);
                 Intent intent = new Intent(MainActivity.this, PlaySong.class);
-                intent.putStringArrayListExtra("songs", allSongPaths);
+                intent.putExtra("use_queue_holder", true);
                 intent.putExtra("position", position);
                 startActivity(intent);
             }
@@ -513,6 +538,7 @@ public class MainActivity extends AppCompatActivity {
             ArrayList<Song> loadedSongs,
             ArrayList<String> loadedPaths) {
         isFetchingMusic = false;
+        hasLoadedMusic = true;
         if (musicFetchShimmer != null) {
             musicFetchShimmer.setVisibility(View.GONE);
         }
@@ -539,14 +565,14 @@ public class MainActivity extends AppCompatActivity {
             folderListView.setAdapter(folderAdapter);
 
             // Clicking a folder opens FolderSongsActivity
-            folderListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            folderListView.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
                 @Override
-                public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                public void onItemClick(android.widget.AdapterView<?> parent, View view, int position, long id) {
                     MusicFolder selectedFolder = folderList.get(position);
+                    SongQueueHolder.getInstance().setPendingFolderSongs(selectedFolder.getSongs());
                     Intent intent = new Intent(MainActivity.this, FolderSongsActivity.class);
                     intent.putExtra("folder_name", selectedFolder.getName());
                     intent.putExtra("folder_path", selectedFolder.getPath());
-                    intent.putExtra("folder_songs", selectedFolder.getSongs());
                     startActivity(intent);
                 }
             });
@@ -580,13 +606,6 @@ public class MainActivity extends AppCompatActivity {
                     }
             );
             listview.setAdapter(allSongsAdapter);
-
-            listview.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-                @Override
-                public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                    playSongAtPosition(position);
-                }
-            });
 
             String activeQuery = etLocalSearch != null ? etLocalSearch.getText().toString().trim() : "";
             if (!activeQuery.isEmpty()) {
@@ -690,6 +709,15 @@ public class MainActivity extends AppCompatActivity {
             return name.substring(0, dotIndex);
         }
         return name;
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(KEY_IS_FOLDER_TAB, isFolderTabActive);
+        if (etLocalSearch != null) {
+            outState.putString(KEY_SEARCH_QUERY, etLocalSearch.getText().toString());
+        }
     }
 
     @Override

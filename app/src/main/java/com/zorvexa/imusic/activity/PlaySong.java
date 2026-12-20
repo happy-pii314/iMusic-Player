@@ -4,12 +4,9 @@ import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.drawable.ColorDrawable;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -33,8 +30,10 @@ import com.zorvexa.imusic.R;
 import com.zorvexa.imusic.ads.AdManager;
 import com.zorvexa.imusic.manager.FavoritesManager;
 import com.zorvexa.imusic.manager.RemoteConfigManager;
+import com.zorvexa.imusic.manager.SongQueueHolder;
 import com.zorvexa.imusic.model.Song;
 import com.zorvexa.imusic.service.MusicService;
+import com.zorvexa.imusic.util.AlbumArtLoader;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -100,16 +99,17 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         btnPlayerFavorite.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!serviceBound || musicService == null) return;
+                if (!serviceBound || musicService == null || musicService.isExternalAudio()) return;
                 String path = musicService.getCurrentSongPath();
                 if (path == null) return;
 
-                String name = musicService.getSongName();
+                String name = musicService.getCurrentTitle();
+                String artist = musicService.getCurrentArtist();
                 File file = new File(path);
                 String folderName = file.getParentFile() != null ? file.getParentFile().getName() : "Music";
                 String folderPath = file.getParentFile() != null ? file.getParentFile().getAbsolutePath() : "";
 
-                Song song = new Song(name, path, folderName, folderPath, "Unknown Artist", musicService.getDuration());
+                Song song = new Song(name, path, folderName, folderPath, artist, musicService.getDuration());
                 boolean isFav = FavoritesManager.getInstance(PlaySong.this).toggleFavorite(song);
                 updateFavoriteButton(isFav);
 
@@ -121,61 +121,7 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
             }
         });
 
-        boolean fromMiniPlayer = getIntent().getBooleanExtra("from_mini_player", false);
-        boolean fromNotification = getIntent().getBooleanExtra("from_notification", false);
-
-        MusicService runningService = MusicService.getInstance();
-        boolean resumeSession = (fromMiniPlayer || fromNotification || getIntent().getStringArrayListExtra("songs") == null)
-                && runningService != null && runningService.hasActiveSong();
-
-        if (resumeSession) {
-            // Re-connect to active service without restarting track
-            songs = runningService.getSongs();
-            position = runningService.getPosition();
-            isShuffle = runningService.isShuffle();
-            isRepeat = runningService.isRepeat();
-
-            Intent bindIntent = new Intent(this, MusicService.class);
-            bindService(bindIntent, serviceConnection, BIND_AUTO_CREATE);
-        } else {
-            Uri externalUri = getIntent().getData();
-            Intent serviceIntent = new Intent(this, MusicService.class);
-
-            if (externalUri != null) {
-                serviceIntent.putExtra("externalUri", externalUri);
-                serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                songName.setText(getFileName(externalUri));
-                songFolder.setText("📁 External Audio");
-            } else {
-                songs = getIntent().getStringArrayListExtra("songs");
-                position = getIntent().getIntExtra("position", 0);
-
-                if (songs == null || songs.isEmpty()) {
-                    Toast.makeText(this, "No songs found", Toast.LENGTH_SHORT).show();
-                    finish();
-                    return;
-                }
-
-                serviceIntent.putStringArrayListExtra("songs", songs);
-                serviceIntent.putExtra("position", position);
-            }
-
-            serviceIntent.putExtra("shuffle", isShuffle);
-            serviceIntent.putExtra("repeat", isRepeat);
-
-            // Start music service in foreground
-            try {
-                ContextCompat.startForegroundService(this, serviceIntent);
-            } catch (Throwable t) {
-                try {
-                    startService(serviceIntent);
-                } catch (Throwable ignored) {}
-            }
-
-            // Connect to music service
-            Intent bindIntent = new Intent(this, MusicService.class);
-            bindService(bindIntent, serviceConnection, BIND_AUTO_CREATE);
-        }
+        handlePlaybackIntent(getIntent(), true, savedInstanceState != null);
 
         // Play and pause
         btnPlay.setOnClickListener(new View.OnClickListener() {
@@ -279,12 +225,93 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (serviceBound && musicService != null) {
-            updateSongInfo();
-            updatePlayButton();
+        handlePlaybackIntent(intent, false, false);
+    }
+
+    private void handlePlaybackIntent(Intent intent, boolean bindOnResume, boolean isRecreated) {
+        if (intent == null) {
+            return;
+        }
+        boolean fromMiniPlayer = intent.getBooleanExtra("from_mini_player", false);
+        boolean fromNotification = intent.getBooleanExtra("from_notification", false);
+
+        Uri externalUri = intent.getData();
+        boolean useQueueHolder = intent.getBooleanExtra("use_queue_holder", false);
+        ArrayList<String> incomingSongs = useQueueHolder
+                ? SongQueueHolder.getInstance().consumePendingPlaylist()
+                : intent.getStringArrayListExtra("songs");
+        if (incomingSongs == null && useQueueHolder) {
+            incomingSongs = intent.getStringArrayListExtra("songs");
+        }
+
+        MusicService runningService = MusicService.getInstance();
+        boolean hasExplicitTrack = externalUri != null || (incomingSongs != null && !incomingSongs.isEmpty());
+        boolean resumeSession = (isRecreated || fromMiniPlayer || fromNotification || !hasExplicitTrack)
+                && runningService != null && runningService.hasActiveSong();
+
+        if (resumeSession) {
+            songs = runningService.getSongs();
+            position = runningService.getPosition();
+            isShuffle = runningService.isShuffle();
+            isRepeat = runningService.isRepeat();
             updateShuffleButton();
             updateRepeatButton();
-            updateSeekBar();
+
+            if (bindOnResume || !serviceBound) {
+                Intent bindIntent = new Intent(this, MusicService.class);
+                bindService(bindIntent, serviceConnection, BIND_AUTO_CREATE);
+            } else if (musicService != null) {
+                updateSongInfo();
+                updatePlayButton();
+                updateSeekBar();
+            }
+            return;
+        }
+
+        if (runningService != null) {
+            isShuffle = runningService.isShuffle();
+            isRepeat = runningService.isRepeat();
+            updateShuffleButton();
+            updateRepeatButton();
+        }
+
+        Intent serviceIntent = new Intent(this, MusicService.class);
+        if (externalUri != null) {
+            serviceIntent.putExtra("externalUri", externalUri);
+            serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            songName.setText(getFileName(externalUri));
+            songFolder.setText("📁 External Audio");
+        } else {
+            songs = incomingSongs;
+            position = intent.getIntExtra("position", 0);
+
+            if (songs == null || songs.isEmpty()) {
+                if (bindOnResume) {
+                    Toast.makeText(this, "No songs found", Toast.LENGTH_SHORT).show();
+                    finish();
+                }
+                return;
+            }
+
+            SongQueueHolder.getInstance().setPendingPlaylist(songs);
+            serviceIntent.putExtra("use_queue_holder", true);
+            serviceIntent.putExtra("position", position);
+        }
+
+        serviceIntent.putExtra("shuffle", isShuffle);
+        serviceIntent.putExtra("repeat", isRepeat);
+
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent);
+        } catch (Throwable t) {
+            try {
+                startService(serviceIntent);
+            } catch (Throwable ignored) {}
+        }
+
+        if (!serviceBound) {
+            Intent bindIntent = new Intent(this, MusicService.class);
+            bindService(bindIntent, serviceConnection, BIND_AUTO_CREATE);
         }
     }
 
@@ -338,7 +365,12 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
         String currentPath = musicService.getCurrentSongPath();
         updateAlbumArt(currentPath);
 
-        if (currentPath != null) {
+        if (musicService.isExternalAudio()) {
+            songFolder.setText("📁 External Audio");
+            btnPlayerFavorite.setVisibility(View.INVISIBLE);
+            updateFavoriteButton(false);
+        } else if (currentPath != null) {
+            btnPlayerFavorite.setVisibility(View.VISIBLE);
             File file = new File(currentPath);
             if (file.getParentFile() != null) {
                 songFolder.setText("📁 " + file.getParentFile().getName());
@@ -348,6 +380,7 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
             boolean isFav = FavoritesManager.getInstance(this).isFavorite(currentPath);
             updateFavoriteButton(isFav);
         } else {
+            btnPlayerFavorite.setVisibility(View.VISIBLE);
             songFolder.setText("📁 " + musicService.getFolderName());
             updateFavoriteButton(false);
         }
@@ -355,37 +388,7 @@ public class PlaySong extends AppCompatActivity implements MusicService.Playback
 
     private void updateAlbumArt(String songPath) {
         if (songImage == null) return;
-        if (songPath != null) {
-            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
-            try {
-                mmr.setDataSource(songPath);
-                byte[] artBytes = mmr.getEmbeddedPicture();
-                if (artBytes != null && artBytes.length > 0) {
-                    BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
-                    boundsOpts.inJustDecodeBounds = true;
-                    BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, boundsOpts);
-
-                    int sampleSize = 1;
-                    while (boundsOpts.outWidth / sampleSize > 512 || boundsOpts.outHeight / sampleSize > 512) {
-                        sampleSize *= 2;
-                    }
-
-                    BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
-                    decodeOpts.inSampleSize = sampleSize;
-                    Bitmap bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length, decodeOpts);
-                    if (bitmap != null) {
-                        songImage.setImageBitmap(bitmap);
-                        return;
-                    }
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                try {
-                    mmr.release();
-                } catch (Exception ignored) {}
-            }
-        }
-        songImage.setImageResource(R.drawable.logo);
+        AlbumArtLoader.loadInto(this, songPath, songImage, 512, R.drawable.logo);
     }
 
     private void handleModeToggle(final boolean isShuffleMode) {
